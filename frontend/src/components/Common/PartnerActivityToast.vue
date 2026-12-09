@@ -5,23 +5,19 @@
 <script setup lang="ts">
 import { useRealtime, type SyncSignal } from '@/composables/useRealtime';
 import { useNotifyStore } from '@/store/notifyStore';
+import { useAuthStore } from '@/store/authStore';
 
 const { onAnySync } = useRealtime();
 const notify = useNotifyStore();
+const auth = useAuthStore();
 
-// 从 JWT 解析当前用户 Id（不依赖 authStore.profile：刷新页面后 profile 可能尚未加载，
-// 但 token 已在 localStorage，故直接解 token 最稳，避免漏提示伴侣更新）。
+// 当前用户 Id 取自 authStore.profile。
+// 旧实现从 localStorage('cl_at') 解 JWT，但 accessToken 早已重构为仅内存存储、
+// 无任何写入方（见 authStore.ts），导致 currentUserId() 恒为 null、所有伴侣动态提示静默失效。
+// profile.id 由 /auth/refresh 回填并缓存在 localStorage('cl_profile')，刷新后即时可用。
 function currentUserId(): number | null {
-  const t = localStorage.getItem('cl_at');
-  if (!t) return null;
-  try {
-    const p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const json = JSON.parse(decodeURIComponent(escape(window.atob(p))));
-    const id = json.sub ?? json['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
-    return id != null ? Number(id) : null;
-  } catch {
-    return null;
-  }
+  const id = auth.profile?.id;
+  return id != null ? Number(id) : null;
 }
 
 // 同一模块短时间内多次变更（一次保存可能触发多条）只提示一次，避免刷屏

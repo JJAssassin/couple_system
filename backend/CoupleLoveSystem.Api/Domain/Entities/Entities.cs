@@ -1,3 +1,4 @@
+using CoupleLoveSystem.Core;
 using CoupleLoveSystem.Core.Enums;
 
 namespace CoupleLoveSystem.Domain.Entities;
@@ -59,7 +60,9 @@ public class CoupleAnniversary : BaseEntity, ICoupleScoped
     /// 每年重复：滚动到当前/下一个相同月日；一次性：若尚未过期返回 TargetDate，否则返回 null。</summary>
     public DateTime? ComputeNextOccurrence()
     {
-        var now = DateTime.UtcNow.Date;
+        // 统一业务日口径（默认 UTC+8）：与首页连续天数 / 相恋天数共用同一「今天」，
+        // 避免东八区 0–8 点 UTC 仍是前一天导致纪念日提前/延后一天跳变。
+        var now = AppClock.TodayDate;
         if (!IsYearly) return TargetDate.Date >= now ? TargetDate.Date : (DateTime?)null;
         // 处理闰年 2/29：非闰年没有 2/29，回退到 2/28，保证每年都有“下一次发生日期”而不会抛异常
         var occ = MakeOccurrenceDate(now.Year);
@@ -269,6 +272,36 @@ public class CoupleSetting : BaseEntity, ICoupleScoped
     public string? CoupleAvatar { get; set; }
 }
 
+/// <summary>定位精度分级（2.3 足迹隐私设计）：上传前由前端粗化，后端再次强制粗化，防止绕过。</summary>
+public enum LocationPrecision
+{
+    /// <summary>原始坐标（仅用户显式选择「精确」时保留）。</summary>
+    Exact = 1,
+    /// <summary>城市级：约 11km 网格，可定位城市不可定位街道。</summary>
+    City = 2,
+    /// <summary>粗粒度：约 111km 网格，仅用于「大致到过某区域」。</summary>
+    Coarse = 3
+}
+
+/// <summary>
+/// 地点足迹（2.3）：与原有「计数卡」CoupleFootprint 并存，专门记录「去过哪」。
+/// 坐标属于敏感个人信息：只存粗化后的值，且受情侣空间隔离与保留期遮蔽约束。
+/// </summary>
+[Broadcast("placevisit")]
+public class CouplePlaceVisit : BaseEntity, ICoupleScoped
+{
+    public string Title { get; set; } = string.Empty;
+    public string? PlaceName { get; set; }
+    public string? City { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public double? AccuracyM { get; set; }
+    public LocationPrecision Precision { get; set; } = LocationPrecision.City;
+    public DateTime VisitedAt { get; set; } = DateTime.UtcNow;
+    public string? Note { get; set; }
+    public string? Emoji { get; set; } = "📍";
+}
+
 /// <summary>足迹 / 自定义计数卡：情侣共享，记录「抱抱 / 亲亲 / 一起看过的电影」等可 +1 的小确幸。
 /// 整库即一对情侣，数据双方实时互通，不做按用户隔离。</summary>
 [Broadcast("footprint")]
@@ -288,4 +321,85 @@ public class CoupleQuote : BaseEntity
     public string Content { get; set; } = string.Empty;
     public string? Author { get; set; }
     public int SortOrder { get; set; }
+}
+
+// ───────────────────────── 通知体系（阶段一 2.1） ─────────────────────────
+
+/// <summary>
+/// 推送平台：决定该令牌交给哪个 Provider 投递。
+/// </summary>
+public enum PushPlatform
+{
+    /// <summary>Apple Push Notification service（iOS / Capacitor iOS）。</summary>
+    Apns = 1,
+
+    /// <summary>Firebase Cloud Messaging（Android / Capacitor Android）。</summary>
+    Fcm = 2
+}
+
+/// <summary>
+/// 设备推送令牌（阶段一 2.1）。
+/// 一台设备一行；同一用户可有多台设备（手机 + 平板），同一设备换用户则覆盖 UserId。
+///
+/// 刻意**不实现 ICoupleScoped**：令牌归属「用户」而非「情侣」，且推送编排器在后台作业
+/// （无 HTTP 上下文、CoupleContext.Current 为 null）中需要跨情侣空间解析接收人的全部设备，
+/// 实现该接口会被全局过滤器按情侣空间拦掉，导致后台推送找不到设备。
+/// 隔离由 UserId 语义保证：编排器只按 payload.ReceiverUserId 查询，不接受外部传入的用户 Id。
+/// </summary>
+public class CoupleDeviceToken : BaseEntity
+{
+    /// <summary>令牌所属用户。</summary>
+    public long UserId { get; set; }
+
+    /// <summary>推送平台（APNs / FCM）。</summary>
+    public PushPlatform Platform { get; set; }
+
+    /// <summary>平台颁发的设备令牌（APNs 为 hex 字符串，FCM 为 registration token）。</summary>
+    public string Token { get; set; } = string.Empty;
+
+    /// <summary>设备标识（前端生成的稳定 UUID），用于同设备重复注册时覆盖而非新增。</summary>
+    public string DeviceId { get; set; } = string.Empty;
+
+    /// <summary>设备名 / 型号（仅用于设置页展示「哪些设备在接收通知」）。</summary>
+    public string? DeviceName { get; set; }
+
+    /// <summary>App 版本号（令牌失效或平台策略变更时便于定向处理）。</summary>
+    public string? AppVersion { get; set; }
+
+    /// <summary>最后活跃时间：长期不活跃的令牌由清理作业归档下线。</summary>
+    public DateTime LastActiveTime { get; set; } = DateTime.UtcNow;
+
+    /// <summary>令牌是否仍有效。平台回执 Unregistered / BadDeviceToken 时置 false 而非物理删除，保留审计线索。</summary>
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>
+/// 用户通知偏好（阶段一 2.1）。每个用户一行，缺省行为「全部开启、无免打扰」。
+/// 情侣产品对「过度打扰」极其敏感：宁可少发，不可滥发 —— 默认值取宽松但保留一键全关。
+/// </summary>
+public class CoupleNotificationPref : BaseEntity
+{
+    /// <summary>偏好所属用户（唯一索引）。</summary>
+    public long UserId { get; set; }
+
+    /// <summary>总开关：关闭后除安全类通知外一律不投递。</summary>
+    public bool PushEnabled { get; set; } = true;
+
+    /// <summary>邮件通知开关。</summary>
+    public bool EmailEnabled { get; set; } = true;
+
+    /// <summary>免打扰开始时刻（本地时间，分钟计 0-1439；null=不启用免打扰）。</summary>
+    public int? QuietStartMinute { get; set; }
+
+    /// <summary>免打扰结束时刻（本地时间，分钟计 0-1439）。支持跨午夜（Start &gt; End）。</summary>
+    public int? QuietEndMinute { get; set; }
+
+    /// <summary>免打扰时区偏移（分钟，相对 UTC；东八区为 480）。避免服务端时区假设。</summary>
+    public int TimezoneOffsetMinutes { get; set; } = 480;
+
+    /// <summary>
+    /// 按类型关闭的开关：MessageType 数值 → 是否开启（JSON 存储）。
+    /// 缺省视为开启。仅在用户显式关闭某类时写入，避免为未设置类型产生噪音。
+    /// </summary>
+    public string? DisabledTypes { get; set; }
 }

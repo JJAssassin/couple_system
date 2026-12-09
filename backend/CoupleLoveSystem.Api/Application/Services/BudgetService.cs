@@ -1,3 +1,4 @@
+using CoupleLoveSystem.Core;
 using CoupleLoveSystem.Core.Dtos;
 using CoupleLoveSystem.Domain.Entities;
 using CoupleLoveSystem.Core.Enums;
@@ -122,7 +123,9 @@ public class BudgetService
 
     public Task<MonthlyBudgetDto> GetCurrentAsync(CancellationToken ct = default)
     {
-        var now = DateTime.Now;
+        // 统一业务日口径：原 DateTime.Now 取服务器进程时区（容器内多为 UTC），
+        // 与账目 RecordTime 的 UTC 存储及前端本地月份展示不一致；改用 AppClock。
+        var now = AppClock.Now;
         return GetMonthlyAsync(now.Year, now.Month, ct);
     }
 

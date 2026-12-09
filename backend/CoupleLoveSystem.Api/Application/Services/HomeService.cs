@@ -41,12 +41,12 @@ public class HomeService
             _ => ComputeNearestAsync(take), ct);
     }
 
-    /// <summary>连续互动天数（缓存到当日午夜，跨天自动失效重算）。</summary>
+    /// <summary>连续互动天数（缓存到业务日午夜，跨天自动失效重算）。</summary>
     public async Task<int> GetActiveStreakAsync(long currentUserId, CancellationToken ct = default)
     {
         var cid = CoupleContext.Current ?? "anon";
-        var todayKey = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var box = await _cache.GetOrCreateAsync("home:streak:" + cid + ":" + todayKey, UntilEndOfUtcDay(),
+        var todayKey = AppClock.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var box = await _cache.GetOrCreateAsync("home:streak:" + cid + ":" + todayKey, AppClock.UntilEndOfBusinessDay(),
             async _ => new StreakBox(await ComputeStreakAsync(ct)), ct);
         return box.Days;
     }
@@ -56,8 +56,9 @@ public class HomeService
     private async Task<LoveInfoDto> ComputeLoveInfoAsync(long currentUserId, CancellationToken ct)
     {
         // 相恋日期是情侣级共享设置，任一方设置双方生效；未设置时不显示虚假天数
+        // 统一用 AppClock：与 streak / 纪念日共用同一「今天」口径（东八区跨日不再差 1 天）
         var setting = await _db.Settings.FirstOrDefaultAsync(s => s.Key == "global", ct);
-        return LoveInfoCalculator.Compute(setting?.LoveStartTime, DateTime.Today, DateTime.Now);
+        return LoveInfoCalculator.Compute(setting?.LoveStartTime, AppClock.TodayDate, AppClock.Now);
     }
 
     private async Task<DashboardDataDto> ComputeDashboardAsync(long currentUserId, CancellationToken ct)
@@ -126,26 +127,35 @@ public class HomeService
     /// <summary>
     /// 连续互动天数：取近 400 天内各内容模块的产出日（日记用 DiaryDate，其余用 CreateTime/OccurTime），
     /// 合并为「活跃日」集合，从今天（若今天无记录则从昨天）起往前连续计数。
+    ///
+    /// 2026-12 性能优化：原来是 6 次往返、每次把该表 400 天内的**全部日期行**拉回内存再 HashSet 去重
+    /// —— 一对情侣一年写 300 篇日记就是 300 行 × 6 张表，而去重完全可以在 SQL 侧做。
+    /// 现在每张表都加 `.Select(日期).Distinct()`（翻译为 SELECT DISTINCT DATE(...)）并 AsNoTracking，
+    /// 传输量从「行数」降到「不同日期数」（上限 400）。
     /// </summary>
     private async Task<int> ComputeStreakAsync(CancellationToken ct)
     {
         var since = DateTime.UtcNow.AddDays(-400);
         var days = new HashSet<DateOnly>();
+        // CreateTime / OccurTime 以 UTC 存储，前端 DiaryDate 以业务本地日存储；
+        // 统一换算到业务日再归并，否则东八区 0–8 点会把当天记录算到前一天。
+        // 在 SQL 端 AddMinutes 仍可翻译为 DISTINCT DATE(...)，保留原有传输量优化。
+        var tz = AppClock.Offset;
+        AddDates(await _db.Set<CoupleDiary>().AsNoTracking()
+            .Where(x => x.DiaryDate != null && x.DiaryDate >= since)
+            .Select(x => x.DiaryDate!.Value.Date).Distinct().ToListAsync(ct), days);
+        AddDates(await _db.Set<CoupleWish>().AsNoTracking().Where(x => x.CreateTime >= since)
+            .Select(x => x.CreateTime.AddMinutes(tz).Date).Distinct().ToListAsync(ct), days);
+        AddDates(await _db.Set<CoupleConflict>().AsNoTracking().Where(x => x.OccurTime >= since)
+            .Select(x => x.OccurTime.AddMinutes(tz).Date).Distinct().ToListAsync(ct), days);
+        AddDates(await _db.Set<CoupleFootprint>().AsNoTracking().Where(x => x.CreateTime >= since)
+            .Select(x => x.CreateTime.AddMinutes(tz).Date).Distinct().ToListAsync(ct), days);
+        AddDates(await _db.Set<CoupleAlbum>().AsNoTracking().Where(x => x.CreateTime >= since)
+            .Select(x => x.CreateTime.AddMinutes(tz).Date).Distinct().ToListAsync(ct), days);
+        AddDates(await _db.Set<CoupleImage>().AsNoTracking().Where(x => x.CreateTime >= since)
+            .Select(x => x.CreateTime.AddMinutes(tz).Date).Distinct().ToListAsync(ct), days);
 
-        AddDates(await _db.Set<CoupleDiary>().Where(x => x.DiaryDate != null && x.DiaryDate >= since)
-            .Select(x => x.DiaryDate!.Value).ToListAsync(ct), days);
-        AddDates(await _db.Set<CoupleWish>().Where(x => x.CreateTime >= since)
-            .Select(x => x.CreateTime).ToListAsync(ct), days);
-        AddDates(await _db.Set<CoupleConflict>().Where(x => x.OccurTime >= since)
-            .Select(x => x.OccurTime).ToListAsync(ct), days);
-        AddDates(await _db.Set<CoupleFootprint>().Where(x => x.CreateTime >= since)
-            .Select(x => x.CreateTime).ToListAsync(ct), days);
-        AddDates(await _db.Set<CoupleAlbum>().Where(x => x.CreateTime >= since)
-            .Select(x => x.CreateTime).ToListAsync(ct), days);
-        AddDates(await _db.Set<CoupleImage>().Where(x => x.CreateTime >= since)
-            .Select(x => x.CreateTime).ToListAsync(ct), days);
-
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = AppClock.Today;
         var d = days.Contains(today) ? today : today.AddDays(-1); // 今天还没记录不算断签
         var streak = 0;
         while (days.Contains(d))
@@ -164,7 +174,7 @@ public class HomeService
     public static AnniversaryDto Map(CoupleAnniversary a)
     {
         var next = a.ComputeNextOccurrence();
-        int days = next == null ? 0 : (int)(next.Value.Date - DateTime.UtcNow.Date).TotalDays;
+        int days = next == null ? 0 : (int)(next.Value.Date - AppClock.TodayDate).TotalDays;
         if (days < 0) days = 0;
         return new AnniversaryDto
         {
@@ -174,15 +184,6 @@ public class HomeService
             DaysLeft = days, CreateUserId = a.CreateUserId, CreateTime = a.CreateTime,
             LunarDate = LunarHelper.ToLunarString(a.TargetDate)
         };
-    }
-
-    /// <summary>返回「到今天 UTC 结束」的剩余时长，用于把按日缓存的 key 自动在跨天失效。</summary>
-    private static TimeSpan UntilEndOfUtcDay()
-    {
-        var now = DateTime.UtcNow;
-        var end = new DateTime(now.Year, now.Month, now.Day, 23, 59, 59, DateTimeKind.Utc)
-            .AddSeconds(1);
-        return end - now;
     }
 
     /// <summary>缓存 API 要求引用类型，故将 int 天数装箱为类。</summary>

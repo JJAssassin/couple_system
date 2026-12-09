@@ -109,5 +109,20 @@ describe('usePagedList', () => {
     expect(p.loading.value).toBe(false);
     expect(p.error.value).toBe('network down');
     expect(p.list.value.length).toBe(0); // 失败不清空已有数据、也不写入脏数据
+
+  });
+
+  it('失败后重试成功：error 清空，视图退出「加载失败」态', async () => {
+    const failThenOk = vi.fn()
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({ items: make(3), total: 3 }) as unknown as PagedFetcher<any>;
+    const p = usePagedList(failThenOk, { pageSize: 10 });
+
+    await p.loadFirst();
+    expect(p.error.value).toBe('network down');
+
+    await p.refresh();
+    expect(p.error.value).toBeNull();
+    expect(p.list.value.length).toBe(3);
   });
 });

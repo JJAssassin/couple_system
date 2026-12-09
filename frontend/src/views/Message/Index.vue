@@ -1,11 +1,7 @@
 <template>
   <div class="msg-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_message" :size="28" class="brand-icon" alt="消息中心" />
-      <h1 class="ind-label">MESSAGE · 消息中心</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_message" label="MESSAGE · 消息中心" alt="消息中心" status="已同步" class="block" />
     <p class="lead">重要的日子与记录会在这里提醒你</p>
 
     <div class="page-head">
@@ -22,14 +18,37 @@
       </div>
     </div>
 
-    <!-- 统计瓷砖 -->
+    <!-- 统计瓷砖（始终统计全量，不随筛选变化） -->
     <section class="block stats">
       <IndStatCard label="未读" :value="unread" sub="待你查看" />
-      <IndStatCard label="已读" :value="readList.length" sub="已处理" />
+      <IndStatCard label="已读" :value="readAll.length" sub="已处理" />
       <IndStatCard label="共" :value="list.length" sub="全部消息" />
     </section>
 
+    <!-- 类型筛选：点选生效，再点取消回全部 -->
+    <section v-if="list.length" class="block type-filter" role="group" aria-label="按类型筛选消息">
+      <button class="tf-chip" :class="{ on: typeFilter === null }" @click="typeFilter = null">全部</button>
+      <button
+        v-for="t in availableTypes"
+        :key="t"
+        class="tf-chip"
+        :class="{ on: typeFilter === t }"
+        :aria-pressed="typeFilter === t"
+        @click="typeFilter = typeFilter === t ? null : t"
+      >
+        {{ typeLabel(t) }}<span class="tf-count">{{ countByType(t) }}</span>
+      </button>
+    </section>
+
       <IndSkeleton v-if="loading" variant="list" :rows="6" />
+      <IndEmpty
+        v-else-if="listError"
+        emoji="💔"
+        title="消息加载失败"
+        :desc="listError"
+        action-text="重试"
+        @action="refresh"
+      />
       <IndEmpty
         v-else-if="!list.length"
         title="还没有消息"
@@ -37,6 +56,11 @@
       />
 
       <template v-else>
+        <IndEmpty
+          v-if="!shownList.length"
+          title="该类型下没有消息"
+          desc="换个类型看看，或点「全部」恢复"
+        />
         <section v-if="unreadList.length" class="grp">
           <IndSectionTitle label="未读" :led="true" />
           <div ref="unreadRef" class="list">
@@ -214,7 +238,7 @@ import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import IndStatCard from '@/components/industrial/IndStatCard.vue';
 import { useSettingStore } from '@/store/settingStore';
 import { usePagedList } from '@/composables/usePagedList';
@@ -289,9 +313,8 @@ const container = ref<HTMLElement>();
 const unreadRef = ref<HTMLElement>();
 const readRef = ref<HTMLElement>();
 const unread = ref(0);
-let timer: number | undefined;
 
-const { list, page, pageSize, total, loading, hasMore, nextPage, refresh, loadFirst } = usePagedList<SystemMessageDto>(
+const { list, page, pageSize, total, loading, error: listError, hasMore, nextPage, refresh, loadFirst } = usePagedList<SystemMessageDto>(
   async (p) => {
     const r = await msgApi.listMessage({ page: p.page, pageSize: p.pageSize });
     const items = (r.items ?? []).slice().sort(
@@ -308,8 +331,22 @@ function syncUnread() {
   unread.value = list.value.filter((m) => !m.isRead).length;
 }
 
-const unreadList = computed(() => list.value.filter((m) => !m.isRead));
-const readList = computed(() => list.value.filter((m) => m.isRead));
+// 类型筛选：只影响未读/已读分组展示，统计瓷砖与批量操作始终基于全量 list
+const TYPE_LABELS: Record<number, string> = { 1: '纪念日', 2: '日记互动', 3: '愿望达成', 4: '其他' };
+function typeLabel(t: number): string {
+  return TYPE_LABELS[t] ?? '其他';
+}
+const typeFilter = ref<number | null>(null);
+const availableTypes = computed(() => [...new Set(list.value.map((m) => m.messageType))].sort((a, b) => a - b));
+function countByType(t: number): number {
+  return list.value.filter((m) => m.messageType === t).length;
+}
+const readAll = computed(() => list.value.filter((m) => m.isRead));
+const shownList = computed(() =>
+  typeFilter.value == null ? list.value : list.value.filter((m) => m.messageType === typeFilter.value),
+);
+const unreadList = computed(() => shownList.value.filter((m) => !m.isRead));
+const readList = computed(() => shownList.value.filter((m) => m.isRead));
 
 const ICONS: Record<number, Component> = {
   1: Mail, 2: Gem, 3: CheckCircle2, 4: Heart, 5: Star, 6: ImageIcon, 7: PenLine,
@@ -458,39 +495,25 @@ onMounted(async () => {
   // 伴侣触发的消息变更：整表刷新 + 卡片错落入场
   useModuleSync('message', { items: list, getId: (m) => m.id, load: refresh });
   useSyncSettle('message', container, list, '.m-card');
-  timer = window.setInterval(async () => {
-    try {
-      unread.value = (await msgApi.unreadCount()) ?? 0;
-    } catch { /* 忽略 */ }
-  }, 30000);
+  // 审计 F-12：删除 30s 未读轮询。unread 由 refresh() 从同一份消息列表计算，
+  // 而 refresh 已被 useModuleSync('message') 的事件驱动路径覆盖（含重连后的补刷）。
   window.addEventListener('pointerdown', onDocClick);
 });
 onUnmounted(() => {
-  if (timer) window.clearInterval(timer);
   window.removeEventListener('pointerdown', onDocClick);
 });
 </script>
 
 <style scoped>
-.msg-page { max-width: 880px; margin: 0 auto; }
+/* 品牌条外边距复原：历史值（旧代码里视图内 .brand 声明晚于 .block，margin-bottom 8px 胜出） */
+.brand.block { margin-top: 24px; margin-bottom: 8px; }
+.msg-page { max-width: var(--container-read); margin: 0 auto; }
 .block { margin: 24px 0; }
 
 /* 品牌条 */
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500; color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+
 .msg-rel { color: var(--color-rose); opacity: 0.85; }
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
-.lead { margin: 0 0 16px; font-size: 13px; color: var(--color-ink-3); }
+.lead { margin: 0 0 16px; font-size: var(--text-sm); color: var(--color-ink-3); }
 
 /* 操作区 + 统计瓷砖 */
 .page-head { display: flex; align-items: flex-end; justify-content: flex-end; margin-bottom: 16px; }
@@ -518,8 +541,8 @@ onUnmounted(() => {
 .m-top { display: flex; align-items: center; gap: 8px; }
 .m-title { font-weight: 600; color: var(--color-ink); }
 .m-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--color-rose); box-shadow: 0 0 0 3px var(--color-rose-soft); }
-.m-time { font-size: 12px; color: var(--color-ink-3); font-family: var(--font-mono); margin: 2px 0 4px; }
-.m-content { font-size: 13px; color: var(--color-ink-2); line-height: 1.6; white-space: pre-wrap; }
+.m-time { font-size: var(--text-xs); color: var(--color-ink-3); font-family: var(--font-mono); margin: 2px 0 4px; }
+.m-content { font-size: var(--text-sm); color: var(--color-ink-2); line-height: 1.6; white-space: pre-wrap; }
 .m-content.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* 选取模式：复选框 + 选中态 + 底部批量条 */
@@ -527,7 +550,7 @@ onUnmounted(() => {
   flex: 0 0 auto; width: 22px; height: 22px; margin-top: 10px; border-radius: 50%;
   border: 1.5px solid var(--color-border); background: var(--color-surface);
   display: grid; place-items: center; color: var(--color-on-primary);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .m-check.on { background: var(--color-rose); border-color: var(--color-rose); }
 .m-card.selected { box-shadow: 0 0 0 1.5px var(--color-rose), var(--elev-2); }
@@ -538,12 +561,12 @@ onUnmounted(() => {
   background: var(--color-surface); border: 1px solid var(--color-border);
   box-shadow: var(--shadow-float);
 }
-.sel-count { flex: 1; font-size: 13px; color: var(--color-ink-2); }
+.sel-count { flex: 1; font-size: var(--text-sm); color: var(--color-ink-2); }
 .sel-btn {
   border: 1px solid var(--color-border); background: var(--color-surface-2);
-  color: var(--color-ink); font-size: 13px; font-weight: 600;
+  color: var(--color-ink); font-size: var(--text-sm); font-weight: 600;
   padding: 7px 16px; border-radius: 999px; cursor: pointer;
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .sel-btn:hover:not(:disabled) { border-color: var(--color-rose); color: var(--color-rose-text); }
 .sel-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -555,8 +578,8 @@ onUnmounted(() => {
 .reaction-pill {
   display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
   border: 1px solid var(--color-border); padding: 3px 8px 3px 6px; border-radius: 999px;
-  font-size: 12px; background: var(--color-surface-2); color: var(--color-ink-2);
-  transition: all var(--dur-micro) var(--ease-love);
+  font-size: var(--text-xs); background: var(--color-surface-2); color: var(--color-ink-2);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .reaction-pill:hover { border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
 .reaction-pill.mine { background: var(--color-rose-soft); border-color: var(--color-rose-text); color: var(--color-rose-text); }
@@ -567,9 +590,9 @@ onUnmounted(() => {
 .msg-btn {
   display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
   border: 1px solid var(--color-border); padding: 6px 12px; border-radius: var(--radius-md);
-  font-size: 13px; background: var(--color-surface-2); color: var(--color-ink-2);
+  font-size: var(--text-sm); background: var(--color-surface-2); color: var(--color-ink-2);
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .msg-btn:active { transform: scale(0.98); }
 .msg-btn:hover { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
@@ -583,12 +606,28 @@ onUnmounted(() => {
   border-radius: var(--radius-md); box-shadow: var(--elev-3);
 }
 .reaction-opt {
-  display: grid; place-items: center; width: 32px; height: 32px; cursor: pointer;
+  position: relative; display: grid; place-items: center; width: 32px; height: 32px; cursor: pointer;
   border: none; background: transparent; border-radius: var(--radius-sm);
   transition: transform var(--dur-micro) var(--ease-love), background var(--dur-micro) var(--ease-love);
 }
+.reaction-opt::before { content: ''; position: absolute; inset: -6px; border-radius: inherit; }
 html:not(.reduce-motion) .reaction-opt:hover { transform: scale(1.18); background: var(--color-surface-2); }
 .reaction-opt.active { background: var(--color-rose-soft); }
+
+/* 类型筛选 chips */
+.type-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.tf-chip {
+  border: 1px solid var(--color-border); background: var(--color-surface-2);
+  color: var(--color-ink-2); font-size: var(--text-xs); padding: 5px 12px;
+  border-radius: 999px; cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
+}
+.tf-chip:hover { border-color: var(--color-rose-soft); color: var(--color-rose-text); }
+.tf-chip.on {
+  background: var(--color-rose-soft); border-color: var(--color-rose-text);
+  color: var(--color-rose-text); font-weight: 600;
+}
+.tf-count { font-variant-numeric: tabular-nums; opacity: 0.75; margin-left: 4px; }
 
 @media (max-width: 767px) {
   .stats { grid-template-columns: 1fr; }

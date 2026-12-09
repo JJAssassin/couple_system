@@ -1,3 +1,4 @@
+using CoupleLoveSystem.Core;
 using Xunit;
 
 namespace CoupleLoveSystem.Tests;
@@ -27,7 +28,7 @@ public class AnniversaryDateTests
     [Fact]
     public void 每年_目标在今天_返回今天()
     {
-        var now = DateTime.UtcNow.Date;
+        var now = AppClock.TodayDate;
         var a = A(new DateTime(2010, now.Month, now.Day), true);
         Assert.Equal(now, a.ComputeNextOccurrence());
     }
@@ -40,7 +41,7 @@ public class AnniversaryDateTests
         Assert.NotNull(occ);
         Assert.Equal(8, occ.Value.Month);
         Assert.Equal(14, occ.Value.Day);
-        Assert.True(occ.Value >= DateTime.UtcNow.Date);
+        Assert.True(occ.Value >= AppClock.TodayDate);
     }
 
     [Fact]
@@ -50,7 +51,7 @@ public class AnniversaryDateTests
         var a = A(new DateTime(2024, 2, 29), true);
         var occ = a.ComputeNextOccurrence();
         Assert.NotNull(occ);
-        Assert.True(occ.Value >= DateTime.UtcNow.Date);
+        Assert.True(occ.Value >= AppClock.TodayDate);
         if (!DateTime.IsLeapYear(occ.Value.Year))
             Assert.Equal(28, occ.Value.Day);   // 非闰年回退到 2/28
         else

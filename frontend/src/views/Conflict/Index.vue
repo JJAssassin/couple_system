@@ -1,11 +1,7 @@
 <template>
   <div class="conflict-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_conflict" :size="28" class="brand-icon" alt="矛盾复盘" />
-      <h1 class="ind-label">CONFLICT · 矛盾复盘</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 记录中</span>
-    </div>
+    <ModuleBrandBar icon="module_conflict" label="CONFLICT · 矛盾复盘" alt="矛盾复盘" status="记录中" class="block" :status-pill="false" label-plain />
 
     <!-- 统计瓷砖 -->
     <section class="block stats">
@@ -20,6 +16,14 @@
     </header>
 
     <IndSkeleton v-if="loading" variant="list" :rows="6" />
+    <IndEmpty
+      v-else-if="listError"
+      emoji="💔"
+      title="复盘记录加载失败"
+      :desc="listError"
+      action-text="重试"
+      @action="refresh"
+    />
     <IndEmpty
       v-else-if="!list.length"
       title="还没有复盘记录"
@@ -115,10 +119,13 @@
           <div class="detail-block"><span class="k">B 方反思</span><p>{{ detail.reflectB || '—' }}</p></div>
           <div class="detail-block"><span class="k">相处约定</span><p>{{ detail.ruleConclusion || '—' }}</p></div>
 
+          <!-- 阶段三 4.2：非暴力沟通草稿 + 高危转介，人工确认后才写入约定 -->
+          <ConflictAssistPanel :conflict-id="detail.id" @accepted="reloadDetail" />
+
           <div class="detail-actions">
-            <n-button v-if="!detail.reconcileTime" type="success" block v-click-burst @click="markReconciled">
+            <SketchButton v-if="!detail.reconcileTime" block v-click-burst @click="markReconciled">
               标记和解
-            </n-button>
+            </SketchButton>
             <n-popconfirm @positive-click="onDelete(detail.id)">
               <template #trigger>
                 <n-button block tertiary type="error">删除记录</n-button>
@@ -148,10 +155,11 @@ import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
 import IndStatCard from '@/components/industrial/IndStatCard.vue';
+import SketchButton from '@/components/Common/SketchButton.vue';
+import ConflictAssistPanel from '@/components/Common/ConflictAssistPanel.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
 import { feedback } from '@/utils/feedback';
 import { usePagedList } from '@/composables/usePagedList';
 import { isMobile } from '@/composables/useDevice';
@@ -170,7 +178,7 @@ function later(fn: () => void, ms: number) {
   pendingTimers.add(id);
 }
 
-const { list, page, pageSize, total, loading, hasMore, nextPage, refresh, loadFirst } = usePagedList<ConflictDto>(
+const { list, page, pageSize, total, loading, error: listError, hasMore, nextPage, refresh, loadFirst } = usePagedList<ConflictDto>(
   async (p) => {
     const r = await listConflict({ page: p.page, pageSize: p.pageSize });
     return { items: r.items ?? [], total: r.total ?? (r.items?.length ?? 0) };
@@ -314,6 +322,13 @@ async function openDetail(c: ConflictDto) {
   detail.value = await getConflict(c.id);
   showDetail.value = true;
 }
+
+async function reloadDetail() {
+  if (!detail.value) return;
+  detail.value = await getConflict(detail.value.id);
+  await refresh();
+}
+
 async function markReconciled() {
   if (!detail.value) return;
   const full = await getConflict(detail.value.id);
@@ -337,7 +352,7 @@ async function markReconciled() {
     }),
   });
   if (ok) {
-    notify.success('已经和好啦');
+    notify.successCard('已经和好啦 ❤', '松开手，抱一下，往前走。');
     showDetail.value = false;
     await refresh();
   }
@@ -371,23 +386,23 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.conflict-page { max-width: 960px; margin: 0 auto; }
+.conflict-page { max-width: var(--container-read); margin: 0 auto; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.page-head h1 { font-size: 22px; margin: 0; }
+.page-head h1 { font-size: var(--text-xl); margin: 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .conflict-card-wrap { display: block; transform-style: preserve-3d; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.card-time { font-size: 12px; }
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+.card-time { font-size: var(--text-xs); }
+
 .cf-rel { color: var(--color-rose); opacity: 0.85; }
-.card-summary { margin-top: 8px; font-size: 15px; color: var(--color-ink); }
-.card-reconciled { margin-top: 8px; color: var(--color-rose-text); font-size: 13px; }
-.love-card.reconciled { border-color: rgba(67, 209, 122, 0.42); box-shadow: 0 0 0 1px rgba(67, 209, 122, 0.28), var(--elev-2); }
+.card-summary { margin-top: 8px; font-size: var(--text-md); color: var(--color-ink); }
+.card-reconciled { margin-top: 8px; color: var(--color-rose-text); font-size: var(--text-sm); }
+.love-card.reconciled { border-color: color-mix(in srgb, var(--color-status-success-hi) 42%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-status-success-hi) 28%, transparent), var(--elev-2); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; }
 
 .detail-row { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
-.detail-row .k, .detail-block .k { color: var(--color-ink-3); font-size: 13px; }
+.detail-row .k, .detail-block .k { color: var(--color-ink-3); font-size: var(--text-sm); }
 .detail-block { margin: 16px 0; }
 .detail-block p { margin: 6px 0 0; white-space: pre-wrap; line-height: 1.8; }
 .detail-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }

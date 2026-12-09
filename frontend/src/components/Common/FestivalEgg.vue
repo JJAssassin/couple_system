@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { listAnniversaries } from '@/api/anniversary'
 import { useSettingStore } from '@/store/settingStore'
+import { useAuthStore } from '@/store/authStore'
 
 const setting = useSettingStore()
+const auth = useAuthStore()
 const visible = ref(false)
 const title = ref('')
 const subtitle = ref('')
@@ -47,10 +49,10 @@ const { dialogAttrs } = useDialogA11y({
 
 async function check() {
   if (dismissed()) return
-  // 未登录（无访问令牌）不打接口，避免登录页出现 401 噪声
-  let token: string | null = null
-  try { token = localStorage.getItem('cl_at') } catch { /* ignore */ }
-  if (!token) return
+  // 会话就绪判断改用 authStore：accessToken 早已重构为仅内存存储（见 authStore.ts），
+  // 旧代码读 localStorage('cl_at') 永远为 null，导致本组件静默失效。
+  // 未登录 / 续期未就绪时不打接口，避免登录页 401 噪声。
+  if (!auth.accessToken) return
 
   let annivName: string | null = null
   try {
@@ -70,7 +72,15 @@ async function check() {
   if (title.value) visible.value = true
 }
 
-onMounted(check)
+// 本组件挂在 AppRoot 上，登录页同样挂载。若 onMounted 直接检查，
+// 刷新页面时内存 accessToken 尚未由 /auth/refresh 续期回来，会漏判。
+// 改为跟随 accessToken：登录成功后、或冷启动续期成功后才检查一次；
+// 当天去重由 dismissed() 的 localStorage 保证，重复触发安全。
+watch(
+  () => auth.accessToken,
+  (token) => { if (token) void check() },
+  { immediate: true },
+)
 </script>
 
 <template>

@@ -3,11 +3,7 @@
   <PullRefresh v-else @refresh="onRefresh">
     <div class="home" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_home" :size="28" class="brand-icon" alt="首页" />
-      <h1 class="ind-label">HOME · 首页</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_home" label="HOME · 首页" alt="首页" status="已同步" compact class="block" />
     <!-- 圆整节点庆祝横幅 -->
     <transition name="cele">
       <div v-if="celebrate" class="cele-banner">
@@ -22,10 +18,13 @@
 
     <!-- 问候 hero -->
     <section class="hero block">
+      <!-- 氛围只留两层，各司其职：Aurora 提供底光，飘心提供情感符号。
+           原先另叠的 .hero-blob（第二层模糊光斑）与 Aurora 功能重叠，已移除。 -->
       <AuroraBackdrop class="hero-aurora" />
-      <div class="hero-blob" />
       <FloatingHearts class="hero-hearts" />
-      <GradientText class="hero-greet" tag="h1">{{ greet }}，{{ nickName }}</GradientText>
+      <!-- 问候语改为纯色：渐变大字只属于「恋爱天数」这个数字主角（审查报告判断项 ①） -->
+      <LoveLoader class="hero-loader" word="FOREVER" />
+      <h1 class="hero-greet">{{ greet }}，{{ nickName }}</h1>
       <template v-if="loveInfo.hasLoveStart">
         <div class="hero-days"><LoveCount :value="loveInfo.totalDays" /> <span>天</span></div>
         <div class="hero-sub">你们已经相恋 {{ loveInfo.totalDays }} 天 · 精确 {{ loveInfo.totalHours }} 小时</div>
@@ -48,6 +47,12 @@
         <NButton size="small" quaternary @click="showLoveEditor = false">取消</NButton>
       </div>
     </section>
+
+    <!-- 阶段三 4.1：回忆自动生成（无 AI 凭据时按真实记录确定性生成） -->
+    <MemorySpotlight />
+
+    <!-- 毛玻璃快捷操作条 -->
+
 
     <!-- 恋爱里程碑 -->
     <MilestoneStrip
@@ -91,19 +96,25 @@
           <div class="tc-label">未读消息</div>
           <div class="tc-val">{{ unread > 0 ? unread + ' 条' : '暂无' }}</div>
         </button>
+        <button class="today-card uvi-card3d" type="button" :class="{ ok: todoOpen > 0 }" aria-label="查看今日待办" @click="go('todo')">
+          <span class="tc-ico"><component :is="icTodo" :size="22" /></span>
+          <div class="tc-label">今日待办</div>
+          <div class="tc-val">{{ todoOpen > 0 ? todoOpen + ' 件未完成' : '今日无事，好好相爱' }}</div>
+        </button>
       </div>
     </section>
 
-    <!-- 回忆轮播 -->
-    <section class="block" v-if="albums.length">
+    <!-- 回忆胶片：手风琴画廊（最近 6 个带封面的相册，hover 展开 + 点击进入相册页） -->
+    <section class="block" v-if="galleryItems.length">
       <IndSectionTitle label="回忆胶片" :led="true" />
-      <div class="film">
-        <button v-for="a in albums" :key="a.id" class="film-cell uvi-card3d" type="button" :aria-label="'查看相册 ' + a.albumName" @click="go('album')">
-          <img v-if="a.cover" :src="assetUrl(a.cover)" :alt="a.albumName" loading="lazy" class="img-fade" @error="onAlbumCoverError(a)" />
-          <div v-else class="film-ph">{{ a.albumName.slice(0, 1) }}</div>
-          <div class="film-cap">{{ a.albumName }} · {{ a.imageCount }}张</div>
-        </button>
-      </div>
+      <AccordionGallery
+        :items="galleryItems"
+        :height="340"
+        :tilt="5"
+        :parallax="0.45"
+        aria-label="回忆胶片画廊"
+        @open="go('album')"
+      />
     </section>
 
     <!-- 就近纪念日 -->
@@ -192,30 +203,35 @@
     <MilestonePoster ref="mPosterRef" v-bind="milestonePosterData" />
   </div>
   </PullRefresh>
+
+    <!-- 毛玻璃快捷操作条（悬浮底部，最外层避免 transform 祖先） -->
+    <GlassActionBar floating class="home-glass-bar" />
 </template>
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton } from 'naive-ui';
 import {
-  Heart, Mail, BookOpen, Star, CalendarHeart, CloudFog, Image, PartyPopper, X,
+  Heart, Mail, BookOpen, Star, CalendarHeart, CloudFog, Image, PartyPopper, X, ListTodo,
 } from 'lucide-vue-next';
 import api from '@/utils/request';
 import { assetUrl } from '@/config/server';
-import type { ApiResult, LoveInfo, DashboardData, AnniversaryDto, TimelineItemDto, AlbumDto, DailyQuoteDto } from '@/types';
+import type { ApiResult, LoveInfo, DashboardData, AnniversaryDto, TimelineItemDto, AlbumDto, DailyQuoteDto, TodoDto } from '@/types';
 import type { EChartsOption } from 'echarts';
 import LoveCount from '@/components/Common/LoveCount.vue';
 import FloatingHearts from '@/components/Common/FloatingHearts.vue';
 import AuroraBackdrop from '@/components/Common/AuroraBackdrop.vue';
-import GradientText from '@/components/Common/GradientText.vue';
 import ChartWrap from '@/components/ChartWrap.vue';
 import IndCard from '@/components/industrial/IndCard.vue';
 import IndStatCard from '@/components/industrial/IndStatCard.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import MilestoneStrip from '@/components/Common/MilestoneStrip.vue';
+import MemorySpotlight from '@/components/Common/MemorySpotlight.vue';
+import AccordionGallery from '@/components/Common/AccordionGallery.vue';
+import GlassActionBar from '@/components/Common/GlassActionBar.vue';
 import QuotePoster from '@/components/Common/QuotePoster.vue';
 import MilestonePoster from '@/components/Common/MilestonePoster.vue';
 import { useStaggerEnter } from '@/composables/useAnimation';
@@ -225,8 +241,8 @@ import { useSettingStore } from '@/store/settingStore';
 import { useRealtime } from '@/composables/useRealtime';
 import * as coupleApi from '@/api/couple';
 import { getDailyQuote } from '@/api/quote';
+import { listTodo } from '@/api/todo';
 import PullRefresh from '@/components/Common/PullRefresh.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
 import { hapticForAction } from '@/composables/useHaptic';
 
 const { onSync } = useRealtime();
@@ -243,6 +259,8 @@ const setting = useSettingStore();
 
 const nickName = computed(() => auth.profile?.nickName || '亲爱的');
 const unread = ref(0);
+// 今日待办：未完成件数（首页行动钩子 —— 今天最该做的事）
+const todoOpen = ref(0);
 
 // 圆整节点彩蛋：在一起天数逢 100 的倍数或整周年（365 的倍数）时，全屏心动 + 顶部横幅庆祝（每天仅展示一次）
 const celebrate = ref('');
@@ -280,6 +298,7 @@ function toDateStr(d: Date = new Date()): string {
 
 const icAnniversary = CalendarHeart;
 const icMessage = Mail;
+const icTodo = ListTodo;
 const FEED_ICONS: Record<string, any> = {
   Diary: BookOpen, Wish: Star, Anniversary: CalendarHeart, Conflict: CloudFog, Album: Image,
 };
@@ -293,24 +312,33 @@ function fmtDate(s?: string | null) {
   const d = new Date(s);
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
-async function reloadLoveInfo() {
-  try {
-    const { data } = await api.get('/home/loveinfo');
-    loveInfo.value = (data as ApiResult<LoveInfo>).data;
-  } catch { /* 忽略 */ }
-}
 async function saveLoveStart() {
   if (!loveStartInput.value) return;
   savingLove.value = true;
   try {
     await coupleApi.setLoveStart(loveStartInput.value);
-    await reloadLoveInfo();
+    await loadLoveInfo();
     showLoveEditor.value = false;
-    notify.success(loveInfo.value.hasLoveStart ? '恋爱纪念日已更新，时长重新计算' : '相恋纪念日已记录，双方首页同步生效');
+    notify.successCard(
+      loveInfo.value.hasLoveStart ? '纪念日已更新 ❤' : '纪念日已记录 ❤',
+      loveInfo.value.hasLoveStart ? '时长已重新计算，首页天数同步刷新。' : '从今天起，首页开始倒数我们的每一天。'
+    );
   } catch { /* 拦截器已提示 */ }
   finally { savingLove.value = false; }
 }
 const albums = ref<AlbumDto[]>([]);
+
+/** 手风琴画廊数据：最近 6 个带封面的相册（封面 + 名称 + 张数），点击进入相册页 */
+const galleryItems = computed(() =>
+  albums.value
+    .filter((a): a is AlbumDto & { cover: string } => !!a.cover)
+    .slice(0, 6)
+    .map((a) => ({
+      image: assetUrl(a.cover),
+      label: a.imageCount ? a.albumName + ' · ' + a.imageCount + ' 张' : a.albumName,
+      alt: a.albumName,
+    })),
+);
 const feed = ref<TimelineItemDto[]>([]);
 const quote = ref<DailyQuoteDto>({ content: '' });
 
@@ -366,11 +394,6 @@ function shuffleQuote() {
   // 保存句柄并在下次进入/卸载时清理，避免切换页面后产生悬空调用
   if (quoteTimer !== null) clearTimeout(quoteTimer);
   quoteTimer = window.setTimeout(() => { quoteBeat.value = false; }, 650);
-}
-
-/** 相册封面加载失败：清除 cover 回退到首字母占位，避免裂图 */
-function onAlbumCoverError(a: AlbumDto) {
-  a.cover = '';
 }
 
 const hour = new Date().getHours();
@@ -469,6 +492,9 @@ async function loadNearest() {
 async function loadUnread() {
   try { const { data } = await api.get('/message/unread/count'); unread.value = (data as ApiResult<number>).data ?? 0; } catch { /* 拦截器已提示 */ }
 }
+async function loadTodoOpen() {
+  try { const d = await listTodo({ page: 1, pageSize: 100 }); todoOpen.value = (d?.items ?? []).filter((t: TodoDto) => !t.isDone).length; } catch { /* 静默：失败视为 0 */ }
+}
 async function loadAlbums() {
   try { const { data } = await api.get('/album/list', { params: { page: 1, pageSize: 12 } }); const al = (data as ApiResult<{ items: AlbumDto[] }>).data; albums.value = al?.items ?? []; } catch { /* 拦截器已提示 */ }
 }
@@ -485,7 +511,7 @@ async function onRefresh(done?: () => void) {
   try {
     await Promise.all([
       loadLoveInfo(), loadDashboard(), loadNearest(), loadUnread(),
-      loadAlbums(), loadFeed(), loadQuote(),
+      loadAlbums(), loadFeed(), loadQuote(), loadTodoOpen(),
     ]);
     checkMilestone();
   } finally {
@@ -498,11 +524,11 @@ onMounted(async () => {
   // 各子请求各自 try/catch，Promise.all 必然 resolve，单点失败不再整页归零
   await Promise.all([
     loadLoveInfo(), loadDashboard(), loadNearest(), loadUnread(),
-    loadAlbums(), loadFeed(), loadQuote(),
+    loadAlbums(), loadFeed(), loadQuote(), loadTodoOpen(),
   ]);
   loading.value = false;
   checkMilestone(); // 数据就绪后判断是否需要展示圆整节点彩蛋
-  onSync('setting', reloadLoveInfo);
+  onSync('setting', loadLoveInfo);
   onSync('message', loadUnread); // 服务端提醒实时推送：即时刷新未读角标，不再依赖被动轮询
 });
 
@@ -511,46 +537,18 @@ onUnmounted(() => {
 });
 </script>
 <style scoped>
-.home { max-width: 880px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
-.hero { position: relative; text-align: center; padding: 28px 0 8px; overflow: hidden; border-radius: var(--radius-lg, 24px); }
+.home { max-width: var(--container-read); margin: 0 auto; }
+
+.hero { position: relative; text-align: center; padding: 36px 0 16px; overflow: hidden; border-radius: var(--radius-lg, 24px); }
 .hero-hearts { z-index: 0; }
-.hero > :not(.hero-hearts):not(.hero-aurora):not(.hero-blob) { position: relative; z-index: 1; }
+.hero > :not(.hero-hearts):not(.hero-aurora) { position: relative; z-index: 1; }
 .hero-aurora { z-index: 0; }
-.hero-blob {
-  position: absolute; left: -10%; right: -10%; top: -50px; height: 240px; z-index: 0;
-  background:
-    radial-gradient(60% 100% at 28% 0%, color-mix(in srgb, var(--color-rose) 16%, transparent), transparent 70%),
-    radial-gradient(50% 100% at 78% 12%, color-mix(in srgb, var(--color-cocoa) 12%, transparent), transparent 70%);
-  filter: blur(10px); opacity: 0.9; pointer-events: none;
-  /* P1-9：光斑缓慢呼吸漂移（transform-only，极慢以保持克制；reduce-motion 由全局规则收敛） */
-  animation: blob-drift 26s var(--ease-love) infinite;
-}
-@keyframes blob-drift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  33% { transform: translate3d(3%, 2%, 0) scale(1.06); }
-  66% { transform: translate3d(-2.5%, -2%, 0) scale(0.97); }
-}
-.reduce-motion .hero-blob { filter: none; }
 
 /* 圆整节点庆祝横幅 */
 .cele-banner {
   display: flex; align-items: center; gap: 8px; justify-content: center;
   margin: 0 auto 16px; max-width: 520px; padding: 10px 16px; border-radius: 999px;
-  color: var(--color-on-primary); font-weight: 600; font-size: 14px;
+  color: var(--color-on-primary); font-weight: 600; font-size: var(--text-base);
   background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%);
   box-shadow: 0 8px 24px -8px rgba(255, 111, 125, 0.5);
   position: relative;
@@ -571,19 +569,25 @@ onUnmounted(() => {
   transition: background var(--dur-micro) var(--ease-love);
 }
 .cele-poster:hover { background: rgba(255, 255, 255, 0.42); }
-.cele-enter-active, .cele-leave-active { transition: all var(--dur-pop) var(--ease-love); }
+.cele-enter-active, .cele-leave-active { transition: opacity var(--dur-pop) var(--ease-love), transform var(--dur-pop) var(--ease-love); }
 .cele-enter-from, .cele-leave-to { opacity: 0; transform: translateY(-10px) scale(0.96); }
+.hero-loader { position: relative; z-index: 1; margin: 0 auto 6px; }
 .hero-greet {
   font-family: var(--font-serif); /* 情感衬线：问候语是页面的第一记忆点 */
-  font-size: 22px; font-weight: 700; letter-spacing: 0.01em; margin-bottom: 2px;
+  font-size: 26px; font-weight: 700; letter-spacing: 0.02em;
+  /* 与 GradientText 的 .gt 对齐：直出 h1 后行高若走浏览器默认，
+     Hero 会整体高 2px 并把下方内容顶下去，属无关的布局位移 */
+  line-height: 1.2;
+  margin: 0 0 10px; /* 直出 h1，显式归零默认外边距 */
+  color: var(--color-ink); /* 纯色：渐变留给下方的数字主角 */
   display: inline-block;
 }
 .hero-days {
-  font-size: clamp(42px, 11vw, 56px); font-weight: 900;
-  display: flex; align-items: baseline; justify-content: center; gap: 8px;
-  margin-top: 6px;
+  font-size: clamp(64px, 14vw, 112px); font-weight: 900;
+  display: flex; align-items: baseline; justify-content: center; gap: 10px;
+  margin-top: 10px;
   /* 渐变大字：品牌色渐变 + 等宽数字（"天" 后缀由 .hero-days span 单独着色） */
-  background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%);
+  background: linear-gradient(120deg, var(--color-rose) 0%, var(--color-rose-vivid) 55%, var(--color-rose-deep) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -601,33 +605,34 @@ onUnmounted(() => {
   70% { transform: scale(1); }
 }
 .reduce-motion .hero-days { animation: none; }
-.hero-days span { font-size: 20px; color: var(--color-ink-3); }
-.hero-sub { color: var(--color-ink-3); font-size: 13px; }
+.hero-days span { font-size: 30px; color: var(--color-ink-2); }
+.hero-sub { color: var(--color-ink-2); font-size: var(--text-base); margin-top: 4px; }
 .hero-lovedate {
-  display: inline-flex; align-items: center; gap: 7px; margin-top: 10px;
-  font-size: 13px; color: var(--color-ink-2);
-  padding: 5px 16px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 7px; margin-top: 12px;
+  font-size: var(--text-sm); color: var(--color-ink-2);
+  padding: 6px 18px; border-radius: 999px;
   background: var(--color-rose-soft); border: 1px solid var(--color-border);
+  box-shadow: 0 2px 14px -6px rgba(255, 111, 125, 0.35);
 }
 .hero-lovedate :deep(svg) { color: var(--color-rose-text); }
 .hero-edit {
-  color: var(--color-rose-text); cursor: pointer; font-size: 12px; font-weight: 600;
+  color: var(--color-rose-text); cursor: pointer; font-size: var(--text-xs); font-weight: 600;
   border-bottom: 1px dashed var(--color-rose); padding-bottom: 1px;
 }
 .hero-edit:hover { opacity: 0.8; }
 .hero-set { margin-top: 6px; }
-.hero-set-tip { color: var(--color-ink-3); font-size: 14px; }
+.hero-set-tip { color: var(--color-ink-3); font-size: var(--text-base); }
 .hero-set-cta {
   display: inline-block; margin-top: 10px; padding: 8px 16px; border-radius: 999px; cursor: pointer;
-  color: var(--color-rose-text); font-size: 14px; font-weight: 600;
+  color: var(--color-rose-text); font-size: var(--text-base); font-weight: 600;
   background: var(--color-rose-soft); border: 1px solid var(--color-border);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .hero-set-cta:hover { background: var(--color-rose); color: var(--color-on-primary); border-color: var(--color-rose); }
 .hero-set-form { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
 .love-input {
   padding: 7px 10px; border-radius: 10px; border: 1px solid var(--color-border);
-  background: var(--color-surface); color: var(--color-ink); font-size: 13px;
+  background: var(--color-surface); color: var(--color-ink); font-size: var(--text-sm);
 }
 .block { margin: 24px 0; }
 
@@ -635,43 +640,34 @@ onUnmounted(() => {
 .today-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .today-card {
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--elev-2);
   display: flex; flex-direction: column; gap: 4px; cursor: pointer; transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love);
 }
 .today-card:hover { /* 3D 悬浮由 .uvi-card3d 接管 */ }
 .today-card.ok { animation: cardGlow 2.8s ease-in-out infinite; }
 @keyframes cardGlow {
-  0%, 100% { box-shadow: var(--shadow-card); }
-  50% { box-shadow: 0 0 0 2px rgba(255, 111, 125, 0.35), var(--shadow-card); }
+  0%, 100% { box-shadow: var(--elev-2); }
+  50% { box-shadow: 0 0 0 2px rgba(255, 111, 125, 0.35), var(--elev-2); }
 }
 .reduce-motion .today-card.ok { animation: none; }
 .tc-ico { color: var(--color-rose-text); display: inline-flex; }
-.tc-label { font-size: 13px; color: var(--color-ink-2); }
-.tc-val { font-weight: 600; font-size: 14px; color: var(--color-ink); }
+/* 统计卡的三级层级：标签(12px 弱) → 数值(18px 强) → 强调值(22px 玫瑰)。
+   升级前标签 13px / 数值 14px 只差 1px，统计卡读起来像一行普通文字而非「一个数字」。 */
+.tc-label { font-size: var(--text-xs); color: var(--color-ink-3); }
+.tc-val { font-weight: 700; font-size: var(--text-lg); color: var(--color-ink); line-height: 1.3; }
 /* 临近纪念日（≤7 天）：大字玫瑰色强调 */
-.tc-val.tc-big { font-size: 19px; font-weight: 800; color: var(--color-rose-text); line-height: 1.35; }
+.tc-val.tc-big { font-size: var(--text-xl); font-weight: 800; color: var(--color-rose-text); line-height: 1.25; }
 
-/* 回忆胶片 */
-.film { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
-.film-cell { flex: 0 0 150px; scroll-snap-align: start; cursor: pointer; }
-.film-cell img, .film-ph {
-  width: 150px; height: 110px; object-fit: cover; border-radius: var(--radius-md);
-  background: var(--color-ink-soft); display: grid; place-items: center; font-size: 32px; color: var(--color-ink-3);
-  box-shadow: var(--shadow-card);
-  transition: transform var(--dur-pop) var(--ease-love);
-}
-html:not(.reduce-motion) .film-cell:hover img, html:not(.reduce-motion) .film-cell:hover .film-ph { transform: translateY(-3px); }
-.film-cap { font-size: 12px; color: var(--color-ink-3); margin-top: 6px; text-align: center; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.mini .name { font-weight: 500; display: flex; align-items: center; gap: 6px; }
-.mini .days { color: var(--color-ink-3); font-size: 13px; margin-top: 4px; }
+.mini .name { font-weight: 600; font-size: var(--text-md); display: flex; align-items: center; gap: 6px; }
+.mini .days { color: var(--color-ink-3); font-size: var(--text-sm); margin-top: 4px; }
 .mini .days b { color: var(--color-rose-text); }
 .yr-badge {
-  font-size: 10px; padding: 1px 7px; border-radius: 999px; font-weight: 600;
+  font-size: var(--text-2xs); padding: 1px 7px; border-radius: 999px; font-weight: 600;
   color: var(--color-on-primary); background: var(--color-rose); letter-spacing: 0.04em; line-height: 1.6;
 }
-.mini .next { font-size: 11px; color: var(--color-ink-3); margin-top: 4px; font-family: var(--font-mono); }
+.mini .next { font-size: var(--text-2xs); color: var(--color-ink-3); margin-top: 4px; font-family: var(--font-mono); }
 .mini .next.expired { color: var(--color-ink-3); }
 .hm-lunar { color: var(--color-rose-text); font-weight: 600; margin-left: 4px; }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
@@ -681,9 +677,9 @@ html:not(.reduce-motion) .film-cell:hover img, html:not(.reduce-motion) .film-ce
 /* 数据可视化大屏 */
 .viz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .viz-card { padding: 16px 16px 8px; cursor: pointer; transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love); }
-.viz-card:hover { box-shadow: 0 0 0 2px rgba(255, 111, 125, 0.3), 0 10px 28px -10px rgba(122, 100, 98, 0.18); }
-.viz-title { font-size: 13px; font-weight: 600; color: var(--color-ink-2); margin-bottom: 2px; }
-.viz-hint { margin-top: 10px; font-size: 12px; color: var(--color-ink-3); text-align: center; }
+.viz-card:hover { box-shadow: 0 0 0 2px rgba(255, 111, 125, 0.3), var(--elev-3); }
+.viz-title { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); margin-bottom: 2px; }
+.viz-hint { margin-top: 10px; font-size: var(--text-xs); color: var(--color-ink-3); text-align: center; }
 
 /* 趋势数据带：双图并列、窄屏回落单列 */
 .trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
@@ -697,8 +693,8 @@ html:not(.reduce-motion) .film-cell:hover img, html:not(.reduce-motion) .film-ce
 .feed-item { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--color-border); }
 .feed-item:last-child { border-bottom: none; }
 .feed-ico { color: var(--color-rose-text); display: inline-flex; }
-.feed-title { font-size: 14px; color: var(--color-ink); }
-.feed-time { font-size: 12px; color: var(--color-ink-3); }
+.feed-title { font-size: var(--text-base); color: var(--color-ink); }
+.feed-time { font-size: var(--text-xs); color: var(--color-ink-3); }
 
 /* 每日一句 */
 .quote-card { padding: 20px 24px; position: relative; overflow: hidden; }
@@ -712,10 +708,10 @@ html:not(.reduce-motion) .film-cell:hover img, html:not(.reduce-motion) .film-ce
   margin: 6px 0 0; padding-left: 8px; padding-right: 40px; letter-spacing: 0.03em;
 }
 .quote-author {
-  display: block; margin-top: 10px; text-align: right; font-size: 13px; color: var(--color-ink-3);
+  display: block; margin-top: 10px; text-align: right; font-size: var(--text-sm); color: var(--color-ink-3);
 }
 .quote-hint {
-  display: block; margin-top: 10px; text-align: right; font-size: 12px; color: var(--color-ink-3);
+  display: block; margin-top: 10px; text-align: right; font-size: var(--text-xs); color: var(--color-ink-3);
 }
 .q-heart { vertical-align: middle; color: var(--color-rose-text); }
 .quote-shuffle {
@@ -723,7 +719,7 @@ html:not(.reduce-motion) .film-cell:hover img, html:not(.reduce-motion) .film-ce
   width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--color-border);
   background: var(--color-surface); color: var(--color-rose-text); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 html:not(.reduce-motion) .quote-shuffle:hover { background: var(--color-rose-soft); border-color: var(--color-rose); transform: scale(1.08); }
 .quote-shuffle.beat { animation: q-beat 0.6s var(--ease-love); }
@@ -739,31 +735,30 @@ html:not(.reduce-motion) .quote-shuffle:hover { background: var(--color-rose-sof
   width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--color-border);
   background: var(--color-surface); color: var(--color-cocoa); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 html:not(.reduce-motion) .quote-poster-btn:hover { background: var(--color-rose-soft); border-color: var(--color-rose); color: var(--color-rose-text); transform: scale(1.08); }
 
 /* 无障碍：将原 div/span 点击区改为原生 button，统一重置 + 键盘焦点环 */
-button.hero-edit, button.hero-set-cta, button.today-card, button.film-cell, button.stat-link, .viz-card.ind-card-shell {
+button.hero-edit, button.hero-set-cta, button.today-card, button.stat-link, .viz-card.ind-card-shell {
   font: inherit; color: inherit; text-align: left; cursor: pointer;
 }
-button.hero-edit, button.hero-set-cta, button.film-cell, button.stat-link {
+button.hero-edit, button.hero-set-cta, button.stat-link {
   background: none; border: none; padding: 0;
 }
-button.stat-link, button.today-card, button.film-cell { display: block; width: 100%; }
-button.film-cell { border: none; }
+button.stat-link, button.today-card { display: block; width: 100%; }
 button.today-card { border: 1px solid var(--color-border); }
 button.hero-edit { border-bottom: 1px dashed var(--color-rose); }
 /* 键盘可达性：焦点环仅对键盘用户可见 */
 button.hero-edit:focus-visible, button.hero-set-cta:focus-visible, button.today-card:focus-visible,
-button.film-cell:focus-visible, button.stat-link:focus-visible, .viz-card.ind-card-shell:focus-visible {
+button.stat-link:focus-visible, .viz-card.ind-card-shell:focus-visible {
   outline: 2px solid var(--color-accent, var(--color-rose));
   outline-offset: 2px;
 }
 
 @media (max-width: 767px) {
-  .brand { padding: 10px 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  
+  
+  
 }
 </style>

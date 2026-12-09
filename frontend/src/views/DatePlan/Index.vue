@@ -2,11 +2,7 @@
   <IndSkeleton v-if="loading" variant="grid" :rows="4" :columns="2" />
   <div v-else class="dateplan" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_dateplan" :size="28" class="brand-icon" alt="约会" />
-      <h1 class="ind-label">DATE PLAN · 约会计划</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 记录中</span>
-    </div>
+    <ModuleBrandBar icon="module_dateplan" label="DATE PLAN · 约会计划" alt="约会" status="记录中" class="block" :status-pill="false" label-plain />
 
     <!-- 统计瓷砖 -->
     <section class="block stats">
@@ -44,6 +40,7 @@
         </div>
         </TiltCard>
       </div>
+      <IndEmpty v-else-if="listError" emoji="💔" title="约会列表加载失败" :desc="listError" action-text="重试" @action="refreshList" />
       <IndEmpty v-else title="暂无待执行的约会" desc="去计划一次浪漫的约会吧，给彼此一个小期待" />
     </section>
 
@@ -69,6 +66,7 @@
         </div>
         </TiltCard>
       </div>
+      <IndEmpty v-else-if="listError" emoji="💔" title="约会回忆加载失败" :desc="listError" action-text="重试" @action="refreshList" />
       <IndEmpty v-else title="还没有完成的约会" desc="完成一次约会后，回忆会在这里温柔存放" />
     </section>
 
@@ -104,6 +102,7 @@ import { ref, onMounted, computed, onUnmounted } from 'vue';
 import {
   NButton, NRate, NTag, NPopconfirm, useMessage,
 } from 'naive-ui';
+import { useNotifyStore } from '@/store/notifyStore';
 import type { DateRecordDto } from '@/types';
 import * as dp from '@/api/dateplan';
 import { LoveSheet, LoveInput, LoveTextarea, LoveDateField, LoveSaveBar } from '@/components/loveform';
@@ -112,8 +111,7 @@ import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
 import IndStatCard from '@/components/industrial/IndStatCard.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
 import { useStaggerEnter } from '@/composables/useAnimation';
 import { usePagedList } from '@/composables/usePagedList';
@@ -127,13 +125,14 @@ const loading = ref(true);
 const stats = ref<dp.DateStats>({ totalDates: 0, avgScore: 0 });
 const container = ref<HTMLElement>();
 const message = useMessage();
+const notify = useNotifyStore();
 const saving = ref(false);
 const created = ref(false);
 const completed = ref(false);
 const removingId = ref<number | null>(null);
 useStaggerEnter(container, '.block', { stagger: 0.1, y: 16 });
 
-const { list, page, pageSize, total, loading: listLoading, hasMore, refresh: refreshList, nextPage } = usePagedList<DateRecordDto>(
+const { list, page, pageSize, total, loading: listLoading, error: listError, hasMore, refresh: refreshList, nextPage } = usePagedList<DateRecordDto>(
   async (p) => {
     const d = await dp.listDate({ page: p.page, pageSize: p.pageSize });
     return { items: d.items, total: d.total };
@@ -289,7 +288,7 @@ async function saveComplete() {
     });
     if (ok) {
       completed.value = true;
-      message.success('约会完成');
+      notify.successCard('约会完成 ❤', '又给回忆加了一页。');
       later(async () => {
         showComplete.value = false;
         await refresh();
@@ -324,25 +323,25 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.dateplan { max-width: 880px; margin: 0 auto; }
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+.dateplan { max-width: var(--container-read); margin: 0 auto; }
+
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 /* 计划时间预警角标（与 Todo/Wish 一致：玫瑰逾期 / 琥珀临近） */
 .card-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .date-due-soon {
-  color: #fff; background: linear-gradient(135deg, #E8B06A 0%, #D98E3C 100%);
-  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; align-self: flex-start;
+  color: var(--color-status-on-warn); background: linear-gradient(135deg, var(--color-status-warn-soft) 0%, var(--color-status-warn) 100%);
+  padding: 2px 8px; border-radius: 999px; font-size: var(--text-xs); font-weight: 600; align-self: flex-start;
 }
 .date-overdue {
   color: #fff; background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%);
-  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; align-self: flex-start;
+  padding: 2px 8px; border-radius: 999px; font-size: var(--text-xs); font-weight: 600; align-self: flex-start;
 }
 .date-overdue.lv1 { background: linear-gradient(135deg, var(--color-rose-soft) 0%, var(--color-rose) 100%); }
-.date-overdue.lv3 { background: linear-gradient(135deg, var(--color-rose-vivid) 0%, #E0394F 100%); }
+.date-overdue.lv3 { background: linear-gradient(135deg, var(--color-rose-vivid) 0%, var(--color-status-overdue) 100%); }
 .block { margin: 24px 0; }
-.block h2 { font-size: 16px; margin: 0 0 12px; }
+.block h2 { font-size: var(--text-lg); margin: 0 0 12px; }
 .page-head { margin-bottom: 4px; }
-.page-head h1 { font-size: 22px; margin: 0; }
+.page-head h1 { font-size: var(--text-xl); margin: 0; }
 .block-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .block-head h2 { margin: 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
@@ -365,5 +364,5 @@ onMounted(async () => {
 }
 
 .dp-field { display: flex; flex-direction: column; gap: 8px; }
-.dp-label { font-size: 13px; font-weight: 500; color: var(--color-ink-2); padding-left: 2px; }
+.dp-label { font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); padding-left: 2px; }
 </style>

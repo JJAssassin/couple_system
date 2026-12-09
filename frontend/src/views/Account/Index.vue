@@ -2,11 +2,7 @@
   <IndSkeleton v-if="loading" variant="list" :rows="5" />
   <div v-else class="account" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_account" :size="28" class="brand-icon" alt="共同小金库" />
-      <h1 class="ind-label">ACCOUNT · 共同小金库</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_account" label="ACCOUNT · 共同小金库" alt="共同小金库" status="已同步" compact class="block" />
 
     <!-- 余额大字 -->
     <section class="hero">
@@ -21,7 +17,12 @@
     <!-- 收支图表 -->
     <section class="block">
       <IndSectionTitle label="收支占比" :led="true" />
-      <ChartWrap :option="pieOption" />
+      <!-- 2026-12 收紧留白：环形图半径按容器「短边」计算（ChartWrap 默认高 240px），
+           放进 880px 整行宽容器后圆环只占中间一小块、两侧大片空白。
+           限宽并居中，让图表成为视觉主体而不是被容器稀释。 -->
+      <div class="pie-wrap">
+        <ChartWrap :option="pieOption" />
+      </div>
     </section>
 
     <!-- 本月预算 -->
@@ -43,7 +44,7 @@
             </span>
           </div>
           <div class="bar">
-            <div class="bar-fill" :class="budget.isOverspent ? 'over' : ''" :style="{ width: budgetPct + '%' }"></div>
+            <div class="bar-fill" :class="budget.isOverspent ? 'over' : ''" :style="{ '--bar-p': budgetPct / 100 }"></div>
           </div>
           <div class="bo-foot">
             <span v-if="budget.isOverspent" class="tag over">超支 ¥{{ Math.abs(budget.remaining).toFixed(2) }}</span>
@@ -128,6 +129,7 @@
           </div>
         </div>
       </div>
+      <IndEmpty v-else-if="listError" emoji="💔" title="账目加载失败" :desc="listError" action-text="重试" @action="refreshList" />
       <IndEmpty v-else title="还没有记账记录" desc="和 TA 一起记一笔，看看共同小金库怎么花最甜" />
       <IndPager v-if="list.length" mode="more" :page="page" :page-size="pageSize" :loading="listLoading" :has-more="hasMore" :total="total" @load-more="nextPage" />
     </section>
@@ -229,6 +231,9 @@
             </div>
           </div>
         </div>
+        <div v-if="importing" class="import-truck">
+          <LoveTruckLoader tip="账目正在装车入库～" />
+        </div>
       </div>
       <template #footer>
         <div class="account-foot">
@@ -256,9 +261,9 @@ import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import ExpensePoster from '@/components/Common/ExpensePoster.vue';
+import LoveTruckLoader from '@/components/Common/LoveTruckLoader.vue';
 import { LiquidSlider } from '@/interactions';
 import { useStaggerEnter } from '@/composables/useAnimation';
 import { usePagedList } from '@/composables/usePagedList';
@@ -275,7 +280,7 @@ const posterRef = ref<InstanceType<typeof ExpensePoster> | null>(null);
 const recFilter = ref<'all' | 'in' | 'out'>('all');
 const recordTypeParam = computed(() => (recFilter.value === 'all' ? undefined : recFilter.value === 'in' ? 1 : 2));
 
-const { list, page, pageSize, total, loading: listLoading, hasMore, refresh: refreshList, nextPage } = usePagedList<AccountRecordDto>(
+const { list, page, pageSize, total, loading: listLoading, error: listError, hasMore, refresh: refreshList, nextPage } = usePagedList<AccountRecordDto>(
   async (p) => {
     const d = await ac.listAccount({ page: p.page, pageSize: p.pageSize, recordType: recordTypeParam.value });
     return { items: d.items, total: d.total };
@@ -636,21 +641,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.account { max-width: 880px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.account { max-width: var(--container-read); margin: 0 auto; }
+
 .hero { text-align: center; padding: 24px 0 8px; }
 .hero-title { color: var(--color-ink-2); }
 .hero-balance {
@@ -665,9 +657,11 @@ onMounted(async () => {
   font-feature-settings: "tnum" 1;
   letter-spacing: -0.03em;
 }
-.hero-sub { color: var(--color-ink-3); font-size: 13px; display: flex; gap: 16px; justify-content: center; }
+.hero-sub { color: var(--color-ink-3); font-size: var(--text-sm); display: flex; gap: 16px; justify-content: center; }
 .block { margin: 24px 0; }
-.block h2 { font-size: 16px; margin: 0 0 12px; }
+/* 收支占比环形图：限宽居中，避免圆环在整行宽容器里被稀释成一小块 */
+.pie-wrap { max-width: 420px; margin: 0 auto; }
+.block h2 { font-size: var(--text-lg); margin: 0 0 12px; }
 .block-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .block-head h2 { margin: 0; }
 .block-head.sec-head { gap: 12px; }
@@ -677,13 +671,13 @@ onMounted(async () => {
 /* 预算 */
 .budget-body { display: flex; flex-direction: column; gap: 16px; }
 .budget-overall { background: var(--color-surface-2); border-radius: 12px; padding: 16px 16px; }
-.bo-top { display: flex; justify-content: space-between; font-size: 14px; color: var(--color-ink-2); }
+.bo-top { display: flex; justify-content: space-between; font-size: var(--text-base); color: var(--color-ink-2); }
 .bo-top .over { color: var(--color-rose-text); font-weight: 600; }
 .bar { height: 10px; background: var(--color-surface-2); border-radius: 6px; overflow: hidden; margin: 10px 0 8px; }
-.bar-fill { height: 100%; background: var(--color-income); border-radius: 6px; transition: width .4s ease; }
+.bar-fill { height: 100%; width: 100%; background: var(--color-income); border-radius: 6px; transform-origin: left center; transform: scaleX(var(--bar-p, 0)); transition: transform .4s ease; }
 .bar-fill.over { background: var(--color-rose); }
 .bo-foot { display: flex; gap: 8px; }
-.tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; }
+.tag { font-size: var(--text-xs); padding: 2px 10px; border-radius: 999px; }
 .tag.ok { background: var(--color-income-soft); color: var(--color-income-deep); }
 .tag.over { background: var(--color-rose-soft); color: var(--color-rose-text); }
 .tag.sm { padding: 1px 8px; }
@@ -692,7 +686,7 @@ onMounted(async () => {
 .cat-row { display: flex; align-items: center; gap: 8px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; padding: 8px 12px; }
 .cat-name { font-weight: 600; }
 .cat-amt { color: var(--color-rose-text); }
-.cat-budget { color: var(--color-ink-3); font-size: 12px; }
+.cat-budget { color: var(--color-ink-3); font-size: var(--text-xs); }
 
 /* 分类预算弹窗 */
 .cat-budgets { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
@@ -717,9 +711,9 @@ onMounted(async () => {
 @media (max-width: 767px) {
   .records { grid-template-columns: 1fr; }
   .cat-list { grid-template-columns: 1fr; }
-  .brand { padding: 10px 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  
+  
+  
 }
 
 /* 美化记账模态框 */
@@ -757,11 +751,11 @@ onMounted(async () => {
 .account-textarea,
 .account-select,
 .account-picker {
-  border-radius: 10px !important;
+  border-radius: 12px !important;
 }
 .account-textarea :deep(.n-input__textarea),
 .account-textarea :deep(textarea) {
-  font-size: 15px;
+  font-size: var(--text-md);
   line-height: 1.7;
   padding: 12px 16px;
   border-radius: 10px;
@@ -783,7 +777,7 @@ onMounted(async () => {
   background: linear-gradient(135deg, var(--color-income), var(--color-income-deep));
   border: none;
   box-shadow: var(--shadow-card);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 html:not(.reduce-motion) .account-btn-primary:hover {
   box-shadow: var(--shadow-float);
@@ -804,7 +798,7 @@ html:not(.reduce-motion) .account-btn-primary:hover {
 }
 .budget-input,
 .budget-picker {
-  border-radius: 10px !important;
+  border-radius: 12px !important;
 }
 .budget-btn-primary {
   border-radius: 10px;
@@ -856,9 +850,9 @@ html:not(.reduce-motion) .account-btn-primary:hover {
 
 /* 批量导入账单 */
 .import-body { display: flex; flex-direction: column; gap: 16px; }
-.import-tip { font-size: 13px; color: var(--color-ink-3); margin: 0; line-height: 1.6; }
+.import-tip { font-size: var(--text-sm); color: var(--color-ink-3); margin: 0; line-height: 1.6; }
 .import-file {
-  display: block; width: 100%; padding: 10px 12px; font-size: 14px;
+  display: block; width: 100%; padding: 10px 12px; font-size: var(--text-base);
   border: 1px dashed var(--color-border); border-radius: 10px;
   background: var(--color-surface); color: var(--color-ink-2); cursor: pointer;
 }
@@ -867,7 +861,7 @@ html:not(.reduce-motion) .account-btn-primary:hover {
 .import-summary { display: flex; flex-wrap: wrap; gap: 8px; }
 .import-table {
   max-height: 320px; overflow-y: auto; border: 1px solid var(--color-border);
-  border-radius: 10px; font-size: 13px;
+  border-radius: 10px; font-size: var(--text-sm);
 }
 .import-row {
   display: grid; grid-template-columns: 36px 92px 56px 1fr 92px 1fr;
