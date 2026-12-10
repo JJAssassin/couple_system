@@ -855,4 +855,10 @@ OTel 自动：http_server_request_duration_seconds_bucket{...http_route="api/aut
 - CI `e2e` job 设 `RateLimit__Disabled: 'true'`；
 - 测试侧保留 DOM 快照诊断（URL + 按钮列表 + 正文摘要），未来再遇「按钮找不到」可直接区分登录态/骨架屏/白屏，不再靠猜。
 
-**验证**：本地后端编译 0 错误；限流与刷新令牌回归 16/16 通过。最终 CI 待补。
+**验证**：本地后端编译 0 错误；限流与刷新令牌回归 16/16 通过。CI run `48503751582` 与 `48503763595`（master/main 双 push 各触发一次）**全部 4 个 job success**：
+- 后端构建与测试 ✅
+- 前端测试 / 类型检查 / 构建 / 体积门禁 ✅
+- 全栈集成冒烟（MySQL）✅ 45/45
+- E2E 核心链路 ✅ **9/9 全通过**（此前 0/9 → 4/9 → 8/9 → 9/9）
+
+至此 2.0 的 CI 链路完全转绿，master 与 main 均已同步到 `ef53de1`。
