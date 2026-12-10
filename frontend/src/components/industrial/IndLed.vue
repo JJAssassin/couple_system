@@ -5,5 +5,5 @@
 withDefaults(defineProps<{ color?: 'accent' | 'green'; size?: number }>(), { color: 'accent' });
 </script>
 <style scoped>
-.led-green { background: #43d17a; }
+.led-green { background: var(--color-status-success-hi); }
 </style>

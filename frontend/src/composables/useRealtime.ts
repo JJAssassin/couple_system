@@ -6,6 +6,20 @@ import { getHubUrl, onServerBaseChanged } from '@/config/server';
 
 // 模块级单例：全局仅一条 SignalR 连接
 const partnerOnline = ref(false);
+// 阶段二 3.1 在线临场感：瞬时状态来自 SignalR PresenceUpdate，不落库。
+const partnerState = ref<'online' | 'away' | 'busy' | 'offline'>('offline');
+const partnerTypingIn = ref<string | null>(null);
+const partnerViewing = ref<string | null>(null);
+const partnerLastActiveAt = ref<string | null>(null);
+const readReceipts = ref<{ module: string; id: number; at: string }[]>([]);
+
+export interface PresenceUser {
+  userId: number;
+  state: 'online' | 'away' | 'busy';
+  lastActiveAt: string;
+  typingIn?: string | null;
+  viewing?: string | null;
+}
 // 用 shallowRef 而非 ref：HubConnection 是带私有成员的类实例，ref 的 UnwrapRef 会剥离私有成员，
 // 导致 .value 与 HubConnection 类型不兼容（TS2740）。shallowRef 不做深解包，保留完整类类型。
 const connection = shallowRef<signalR.HubConnection | null>(null);
@@ -32,6 +46,8 @@ export const AGGREGATE_SYNC_MODULES = [
 const listeners = new Map<string, Set<(sig: SyncSignal) => void>>();
 // 全局监听：收到任意模块信号时都会触发（无论是否订阅了该模块），用于"伴侣更新"等跨模块提示
 const anyListeners = new Set<(sig: SyncSignal) => void>();
+// 自定义服务端事件（阶段二 3.3 位置共享等）：与模块 Sync 信号分开，避免污染 useModuleSync。
+const serverListeners = new Map<string, Map<(p: unknown) => void, (p: unknown) => void>>();
 
 // 服务器地址变更后，旧连接指向旧 host，必须断开让下次 ensure() 用新 hub 地址重建。
 onServerBaseChanged(() => {
@@ -60,6 +76,43 @@ async function ensure(): Promise<signalR.HubConnection | null> {
       .build();
     conn.on('Presence', (p: { online: boolean }) => {
       partnerOnline.value = !!p?.online;
+      if (!partnerOnline.value) {
+        partnerState.value = 'offline';
+        partnerTypingIn.value = null;
+        partnerViewing.value = null;
+      }
+    });
+    conn.on('PresenceUpdate', (p: { users?: PresenceUser[] }) => {
+      const selfId = useAuthStore().profile?.id;
+      const other = (p?.users ?? []).find((u) => u.userId !== selfId);
+      if (!other) {
+        partnerState.value = 'offline';
+        partnerTypingIn.value = null;
+        partnerViewing.value = null;
+        partnerLastActiveAt.value = null;
+        return;
+      }
+      partnerOnline.value = true;
+      partnerState.value = other.state;
+      partnerTypingIn.value = other.typingIn ?? null;
+      partnerViewing.value = other.viewing ?? null;
+      partnerLastActiveAt.value = other.lastActiveAt ?? null;
+    });
+    conn.on('Typing', (p: { userId?: number; context?: string | null }) => {
+      if (p?.userId === useAuthStore().profile?.id) return;
+      partnerTypingIn.value = p?.context ?? null;
+    });
+    conn.on('Viewing', (p: { userId?: number; page?: string | null }) => {
+      if (p?.userId === useAuthStore().profile?.id) return;
+      partnerViewing.value = p?.page ?? null;
+    });
+    conn.on('ReadReceipt', (p: { userId?: number; module?: string; id?: number; at?: string }) => {
+      if (!p || p.userId === useAuthStore().profile?.id || !p.module || typeof p.id !== 'number') return;
+      readReceipts.value = [...readReceipts.value.filter((r) => !(r.module === p.module && r.id === p.id)), {
+        module: p.module,
+        id: p.id,
+        at: p.at ?? new Date().toISOString(),
+      }].slice(-100);
     });
     conn.on('Sync', (sig: SyncSignal) => {
       if (!sig?.module) return;
@@ -72,6 +125,10 @@ async function ensure(): Promise<signalR.HubConnection | null> {
         Promise.resolve(cb(sig)).catch(() => {});
       });
     });
+    // 自定义事件：在连接建立时补挂，避免订阅早于连接创建导致漏事件。
+    for (const [event, handlers] of serverListeners) {
+      for (const [, wrapper] of handlers) conn.on(event, wrapper);
+    }
     // 自动重连进行中：重试耗尽前持续触发，状态置 reconnecting（用户可见"重连中…"）
     conn.onreconnecting(() => {
       connState.value = 'reconnecting';
@@ -170,7 +227,67 @@ export function useRealtime() {
     return off;
   }
 
-  return { partnerOnline, connState, ensure, onSync, onAnySync, rehandshake, useModuleSync, reconnect };
+  /** 阶段二 3.1：更新自己的在线状态（online / away / busy）。 */
+  function setPresenceState(state: 'online' | 'away' | 'busy') {
+    connection.value?.invoke('UpdateState', state).catch(() => {});
+  }
+
+  /** 阶段二 3.1：正在输入提示。context 传 null 表示停止输入。 */
+  function setTyping(context: string | null) {
+    connection.value?.invoke('SetTyping', context).catch(() => {});
+  }
+
+  /** 阶段二 3.1：对方正在看同一页面。page 传 null 表示离开。 */
+  function setViewing(page: string | null) {
+    connection.value?.invoke('SetViewing', page).catch(() => {});
+  }
+
+  /** 阶段二 3.1：已读回执。只发模块与 id，不携带正文。 */
+  function markRead(module: string, id: number) {
+    connection.value?.invoke('MarkRead', module, id).catch(() => {});
+  }
+
+  function isRead(module: string, id: number): boolean {
+    return readReceipts.value.some((r) => r.module === module && r.id === id);
+  }
+
+  /** 订阅自定义 SignalR 事件（如 LocationShare），连接尚未建立时先缓存订阅。 */
+  function onServerEvent(event: string, cb: (payload: any) => void) {
+    if (!serverListeners.has(event)) serverListeners.set(event, new Map());
+    const wrapper = (payload: unknown) => {
+      try { cb(payload); } catch { /* 单个订阅者异常不影响其他订阅 */ }
+    };
+    serverListeners.get(event)!.set(cb, wrapper);
+    connection.value?.on(event, wrapper);
+    const off = () => {
+      connection.value?.off(event, wrapper);
+      serverListeners.get(event)?.delete(cb);
+    };
+    onUnmounted(off);
+    return off;
+  }
+
+  return {
+    partnerOnline,
+    partnerState,
+    partnerTypingIn,
+    partnerViewing,
+    partnerLastActiveAt,
+    readReceipts,
+    connState,
+    ensure,
+    onSync,
+    onAnySync,
+    onServerEvent,
+    rehandshake,
+    useModuleSync,
+    reconnect,
+    setPresenceState,
+    setTyping,
+    setViewing,
+    markRead,
+    isRead,
+  };
 }
 
 // 增量同步助手：在 onSync 基础上，当后端信号携带实体 Payload 时做就地 upsert/remove，避免整表重载。

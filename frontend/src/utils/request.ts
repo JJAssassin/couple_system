@@ -43,6 +43,12 @@ let refreshing: Promise<string> | null = null;
 // 下一笔请求又刷新 → 又被限流」的自杀循环（见 2026-08-28 复盘）。
 let lastRefreshAt = 0;
 const REFRESH_COOLDOWN_MS = 15_000;
+// 401 统一文案：页面层的 usePagedList 会直接展示 error.message，
+// 不能把 axios 的英文原文 "Request failed with status code 401" 暴露给用户。
+const AUTH_EXPIRED_MSG = '登录已过期，请重新登录';
+// 一次令牌失效往往同时有 N 个并发请求撞 401，提示/登出只做一次，避免重复 toast 与重复 /auth/logout。
+let unauthorizedHandledAt = 0;
+const UNAUTHORIZED_NOTIFY_COOLDOWN_MS = 2_000;
 
 api.interceptors.response.use(
   (res) => {
@@ -59,12 +65,31 @@ api.interceptors.response.use(
   async (err: AxiosError<ApiResult<unknown>>) => {
     const cfg = err.config!;
     if (cfg && shouldTrack(cfg)) useGlobalLoading().end();
+    // 离线队列重放有自己的失败处理（保留/标记 failed + 状态横幅），
+    // 这里不能再弹「网络走神了」，否则同一次失败会出现两条互相矛盾的提示。
+    if (cfg.headers?.['X-Offline-Replay']) return Promise.reject(err);
     if (err.response?.status === 401 && !cfg.headers['X-Retry']) {
       cfg.headers['X-Retry'] = '1';
+      const auth = useAuthStore();
+      // 判断依据是「该请求发出时有没有带 Bearer 令牌」，而不是「现在有没有令牌」：
+      // 二者在冷启动时会不一致——请求发出时令牌为空，等响应回来时另一条路径
+      // （守卫 / AppRoot 的 ensureSession）可能已经把令牌恢复了。此时 401 的语义是
+      // 「压根没带令牌」而非「令牌过期」，不该再走一次刷新重试链。
+      // 处理方式是先等「会话就绪」（与守卫共享同一个单例 promise + 冷却），
+      // 就绪后用新令牌重试；未就绪则按失败返回，不做登出/跳转——本来就没有会话可失去。
+      // 这样冷启动时两条路径合计只打一次 /auth/refresh，避免白耗后端「1 分钟 5 次」
+      // 的配额——配额被打满会让正常刷新页面也拿到 429，进而被误判为未登录。
+      if (!cfg.headers.Authorization) {
+        const ready = await auth.ensureSession();
+        if (ready) return api(cfg);
+        (err as { message?: string }).message = AUTH_EXPIRED_MSG;
+        return Promise.reject(err);
+      }
       const now = Date.now();
       // 冷却期内：跳过刷新，直接按失败处理（不登出、保留本地 token），
       // 等冷却后由下次请求再试，避免在限流窗口里高频重试把桶打满。
       if (now - lastRefreshAt < REFRESH_COOLDOWN_MS) {
+        (err as { message?: string }).message = AUTH_EXPIRED_MSG;
         return Promise.reject(err);
       }
       lastRefreshAt = now;
@@ -77,18 +102,25 @@ api.interceptors.response.use(
         refreshing = null;
         const rerr = refreshErr as AxiosError;
         const status = rerr?.response?.status;
+        // 页面层（usePagedList 等）会直接展示 error.message，统一成中文友好文案，
+        // 不再把 axios 的 "Request failed with status code 401" 暴露给用户。
+        (err as { message?: string }).message = AUTH_EXPIRED_MSG;
         // 仅当刷新端点「明确拒绝」令牌（401/400/403 失效/过期）才真登出；
         // 429 限流或网络层失败一律不登出——保留本地 token，等冷却后下次请求自动恢复，
         // 避免移动端弱网/被限流时「刷新失败 → 登出 → 又被踢回登录页」的循环。
         if (status === 401 || status === 400 || status === 403) {
           // 令牌失效/过期：优雅登出——明确提示用户并跳回登录页，
           // 避免「静默登出」让用户误以为系统故障（整改 #8 / WCAG 3.2 可预测性）
-          useNotifyStore().error('登录已过期，请重新登录');
-          useAuthStore().logout();
-          // 动态 import 避免与 router 形成静态循环依赖；replace 不入历史栈，避免返回键回到登录前页
-          void import('@/router')
-            .then((m) => m.default.replace('/login'))
-            .catch(() => {});
+          // 并发 401 会共享同一次刷新并同时进入这里，提示与登出只做一次。
+          if (Date.now() - unauthorizedHandledAt > UNAUTHORIZED_NOTIFY_COOLDOWN_MS) {
+            unauthorizedHandledAt = Date.now();
+            useNotifyStore().error(AUTH_EXPIRED_MSG);
+            void useAuthStore().logout();
+            // 动态 import 避免与 router 形成静态循环依赖；replace 不入历史栈，避免返回键回到登录前页
+            void import('@/router')
+              .then((m) => m.default.replace('/login'))
+              .catch(() => {});
+          }
         }
         return Promise.reject(err);
       }

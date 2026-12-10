@@ -14,14 +14,18 @@
 # install over a previously installed build.
 #
 # Output:
-#   frontend/android/app/build/outputs/apk/release/app-release.apk
+#   mobile/android/app/build/outputs/apk/release/app-release.apk
 #   and a copy at the path in $DELIVERABLE (default D:\Item\cap\workbuddy).
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-ANDROID_DIR="$FRONTEND_DIR/android"
+# 原生工程唯一真源已收敛到仓库根 mobile/（CI 的 android-build.yml / ios-build.yml 均指向它）。
+# 此前 frontend/android/ 是遗留重复工程（appId 不同、插件不同步），已于 2026-12-07 移除。
+PROJECT_ROOT="$(cd "$FRONTEND_DIR/.." && pwd)"
+MOBILE_DIR="$PROJECT_ROOT/mobile"
+ANDROID_DIR="$MOBILE_DIR/android"
 IMAGE_NAME="couple-android-builder"
 OUTPUT_APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 DELIVERABLE="${DELIVERABLE:-D:/Item/cap/workbuddy/our-little-world-release.apk}"
@@ -50,7 +54,14 @@ export CODEBUDDY_SAFE_DELETE_ENABLED=0
 VITE_SERVER_BASE="$APK_SERVER_BASE" npm run build
 
 echo "==> [2/4] Syncing web assets into native android project (cap sync android)"
+# 把前端构建产物送入 mobile/www（mobile/capacitor.config.ts 的 webDir），
+# 再从 mobile/ 执行 cap sync —— 这样插件清单、appId、签名配置全部来自唯一真源。
+rm -rf "$MOBILE_DIR/www"
+mkdir -p "$MOBILE_DIR/www"
+cp -a "$FRONTEND_DIR/dist/." "$MOBILE_DIR/www/"
+cd "$MOBILE_DIR"
 npx cap sync android
+cd "$FRONTEND_DIR"
 
 # Android WebView 直接加载本地 assets，不需要预压缩的 .gz/.br（这些仅供 web 部署的 nginx gzip_static）。
 # 而且 AAPT2 对 assets 有"透明 gzip"：同名 X.gz 会被当成 X 打包，与真实的 X 冲突 → "Duplicate resources" 编译失败。
@@ -72,7 +83,7 @@ fi
 echo "==> [4/4] Generating signing keystore + compiling release APK"
 # Persistent keystore password in a gitignored env file so future builds share the
 # same signature (in-app updates require an identical signature to install).
-ENV_FILE="$FRONTEND_DIR/.android-keystore.env"
+ENV_FILE="$MOBILE_DIR/.android-keystore.env"
 if [ ! -f "$ENV_FILE" ]; then
     PW="$(openssl rand -hex 16 2>/dev/null || (date +%s%N | sha256sum | cut -c1-32))"
     { echo "KEYSTORE_PW=$PW"; echo "KEY_ALIAS=couple"; } > "$ENV_FILE"

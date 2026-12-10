@@ -2,12 +2,16 @@
   <IndSkeleton v-if="loading" variant="grid" :rows="6" :columns="3" />
   <div v-else class="footprint-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_footprint" :size="28" class="brand-icon" alt="足迹" />
-      <h1 class="ind-label">FOOTPRINT · 足迹</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 记录中</span>
+    <ModuleBrandBar icon="module_footprint" label="FOOTPRINT · 足迹" alt="足迹" status="记录中" class="block" />
+
+    <!-- 2.3：计数足迹 / 地点足迹切换。地点足迹默认城市级粗化，隐私说明在面板内。 -->
+    <div class="view-switch">
+      <button type="button" :class="{ active: view === 'happy' }" @click="view = 'happy'">小确幸计数</button>
+      <button type="button" :class="{ active: view === 'place' }" @click="view = 'place'">地点足迹</button>
     </div>
 
+    <PlaceVisitPanel v-if="view === 'place'" />
+    <template v-else>
     <!-- 统计瓷砖 -->
     <section class="block stats">
       <IndStatCard label="足迹总数" :value="fpStats.total" sub="种小确幸" />
@@ -17,7 +21,7 @@
 
     <section class="block head-row">
       <IndSectionTitle label="我们的小确幸" :led="true" />
-      <button class="add-btn" v-press-bounce @click="openAdd">＋ 新增足迹</button>
+      <NeumorphGlowButton v-press-bounce @click="openAdd">＋ 新增足迹</NeumorphGlowButton>
     </section>
 
     <section class="block">
@@ -59,7 +63,7 @@
           <div class="fp-count">{{ f.count }}</div>
           <div class="fp-label">次</div>
           <div v-if="f.targetCount != null" class="fp-progress">
-            <div class="fp-bar"><span :style="{ width: progPct(f) + '%' }" :class="{ done: f.count >= f.targetCount }" /></div>
+            <div class="fp-bar"><span :style="{ '--bar-p': progPct(f) / 100 }" :class="{ done: f.count >= f.targetCount }" /></div>
             <div class="fp-target" :class="{ done: f.count >= f.targetCount }">
               {{ f.count }} / {{ f.targetCount }} <template v-if="f.count >= f.targetCount">已达成</template>
               <template v-else>目标</template>
@@ -137,6 +141,7 @@
         />
       </template>
     </LoveSheet>
+    </template>
   </div>
 </template>
 
@@ -152,15 +157,18 @@ import { useStaggerEnter } from '@/composables/useAnimation';
 import { useSyncSettle } from '@/composables/useSyncSettle';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndStatCard from '@/components/industrial/IndStatCard.vue';
 import IpIcon from '@/components/Common/IpIcon.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
+import NeumorphGlowButton from '@/components/Common/NeumorphGlowButton.vue';
+import PlaceVisitPanel from '@/components/footprint/PlaceVisitPanel.vue';
 import { feedback } from '@/utils/feedback';
 import { useOptimistic } from '@/composables/useOptimistic';
 
 const { useModuleSync } = useRealtime();
+const view = ref<'happy' | 'place'>('happy');
 const loading = ref(true);
 const items = ref<FootprintDto[]>([]);
 const container = ref<HTMLElement>();
@@ -358,31 +366,12 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.footprint-page { max-width: 880px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.footprint-page { max-width: var(--container-read); margin: 0 auto; }
+.view-switch { display: inline-flex; gap: 4px; align-self: flex-start; padding: 4px; border-radius: 999px; background: var(--color-surface-2); }
+.view-switch button { border: 0; background: transparent; color: var(--color-ink-2); padding: 6px 14px; border-radius: 999px; cursor: pointer; font-size: var(--text-sm); }
+.view-switch button.active { background: var(--color-surface); color: var(--color-rose-text); box-shadow: var(--shadow-card); }
 
 .head-row { display: flex; align-items: center; justify-content: space-between; }
-.add-btn {
-  border: 1px solid var(--color-border); cursor: pointer; padding: 8px 16px; border-radius: 999px;
-  color: var(--color-rose-text); font-size: 13px; background: var(--color-rose-soft);
-  box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: all var(--dur-micro) var(--ease-love);
-}
-html:not(.reduce-motion) .add-btn:hover { background: var(--color-rose); color: #fff; transform: translateY(-1px); box-shadow: 0 8px 18px -8px rgba(255, 111, 125, 0.5); }
-.add-btn:active { transform: scale(0.97); }
 
 .block { margin: 24px 0; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -397,7 +386,7 @@ html:not(.reduce-motion) .add-btn:hover { background: var(--color-rose); color: 
   transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love);
   user-select: none;
 }
-html:not(.reduce-motion) .fp-card:hover { box-shadow: 0 4px 12px rgba(31, 41, 55, 0.06), 0 18px 44px -12px rgba(122, 100, 98, 0.22); }
+html:not(.reduce-motion) .fp-card:hover { box-shadow: var(--elev-3); }
 .fp-card:active { transform: scale(0.97); }
 .fp-card:focus-visible { outline: 2px solid var(--color-rose); outline-offset: 2px; }
 .fp-card.pop { animation: fpPop 0.42s var(--ease-love); }
@@ -423,18 +412,18 @@ html:not(.reduce-motion) .fp-card:hover { box-shadow: 0 4px 12px rgba(31, 41, 55
 }
 html:not(.reduce-motion) .fp-card:hover .fp-emoji { transform: scale(1.07) rotate(-3deg); }
 .fp-emoji .ip-icon { filter: drop-shadow(0 2px 4px rgba(255, 111, 125, 0.35)); }
-.fp-title { font-size: 14px; font-weight: 600; color: var(--color-ink); margin-bottom: 10px; }
-.fp-desc { font-size: 11px; color: var(--color-ink-3); margin-bottom: 8px; line-height: 1.4; padding: 0 4px; }
+.fp-title { font-size: var(--text-base); font-weight: 600; color: var(--color-ink); margin-bottom: 10px; }
+.fp-desc { font-size: var(--text-2xs); color: var(--color-ink-3); margin-bottom: 8px; line-height: 1.4; padding: 0 4px; }
 .fp-count { font-size: 42px; font-weight: 800; color: var(--color-accent-text); line-height: 1; text-shadow: 0 0 16px rgba(255, 111, 125, 0.3); }
-.fp-label { font-size: 12px; color: var(--color-ink-3); margin-top: 4px; }
-.fp-time { font-size: 11px; color: var(--color-ink-3); margin-top: 10px; font-family: var(--font-mono); }
+.fp-label { font-size: var(--text-xs); color: var(--color-ink-3); margin-top: 4px; }
+.fp-time { font-size: var(--text-2xs); color: var(--color-ink-3); margin-top: 10px; font-family: var(--font-mono); }
 .fp-progress { width: 100%; margin-top: 8px; }
 .fp-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--color-surface-2); overflow: hidden; border: 1px solid var(--color-border); }
-.fp-bar span { display: block; height: 100%; border-radius: 999px; background: var(--color-ink-soft); transition: width var(--dur-pop) var(--ease-love); }
-.fp-bar span.done { background: linear-gradient(90deg, #43d17a, #2fb56a); }
-.fp-target { font-size: 11px; color: var(--color-ink-3); margin-top: 4px; font-family: var(--font-mono); }
-.fp-target.done { color: #2fb56a; font-weight: 600; }
-.fp-card.reached { border-color: rgba(67, 209, 122, 0.55); box-shadow: 0 0 0 2px rgba(67, 209, 122, 0.45), var(--shadow-card); }
+.fp-bar span { display: block; height: 100%; width: 100%; border-radius: 999px; background: var(--color-ink-soft); transform-origin: left center; transform: scaleX(var(--bar-p, 0)); transition: transform var(--dur-pop) var(--ease-love); }
+.fp-bar span.done { background: linear-gradient(90deg, var(--color-status-success-hi), var(--color-status-success)); }
+.fp-target { font-size: var(--text-2xs); color: var(--color-ink-3); margin-top: 4px; font-family: var(--font-mono); }
+.fp-target.done { color: var(--color-status-success); font-weight: 600; }
+.fp-card.reached { border-color: color-mix(in srgb, var(--color-status-success-hi) 55%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-status-success-hi) 45%, transparent), var(--shadow-card); }
 .fp-actions {
   position: absolute; top: 6px; right: 7px; display: flex; gap: 2px; align-items: center;
 }
@@ -445,7 +434,7 @@ html:not(.reduce-motion) .fp-card:hover .fp-emoji { transform: scale(1.07) rotat
 }
 .edit-float {
   background: none; border: none;
-  font-size: 14px; color: var(--color-ink-3); cursor: pointer; line-height: 1; padding: 3px 5px 1px;
+  font-size: var(--text-base); color: var(--color-ink-3); cursor: pointer; line-height: 1; padding: 3px 5px 1px;
   border-radius: 8px; transition: color var(--dur-micro);
 }
 .del-float:hover, .edit-float:hover { color: var(--color-accent-text); }
@@ -456,7 +445,7 @@ html:not(.reduce-motion) .fp-card:hover .fp-emoji { transform: scale(1.07) rotat
   width: 40px; height: 40px; font-size: 20px; border-radius: var(--radius-md); cursor: pointer;
   border: 1px solid var(--color-border); background: var(--color-surface-2); color: var(--color-ink);
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .emoji-chip:hover { border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
 .emoji-chip.on { border-color: var(--color-rose); color: var(--color-rose-text); background: var(--color-rose-soft); }
@@ -471,13 +460,13 @@ html:not(.reduce-motion) .fp-card:hover .fp-emoji { transform: scale(1.07) rotat
 .emoji-section { margin-bottom: 16px; }
 .emoji-section:last-child { margin-bottom: 0; }
 .emoji-section-title {
-  display: block; font-size: 12px; font-weight: 600; color: var(--color-ink-3);
+  display: block; font-size: var(--text-xs); font-weight: 600; color: var(--color-ink-3);
   margin-bottom: 8px; letter-spacing: 0.02em;
 }
 .emoji-pick-art { gap: 10px; }
 .emoji-chip.art {
   display: grid; place-items: center; padding: 0; background: var(--color-surface-2);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 html:not(.reduce-motion) .emoji-chip.art:hover { border-color: var(--color-rose-soft); background: var(--color-rose-soft); transform: translateY(-1px); }
 .emoji-chip.art.on {

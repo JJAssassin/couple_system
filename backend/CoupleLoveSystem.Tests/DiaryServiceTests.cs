@@ -10,6 +10,7 @@ using CoupleLoveSystem.Core.Dtos;
 using CoupleLoveSystem.Infrastructure.Persistence;
 using CoupleLoveSystem.Infrastructure.Repositories;
 using CoupleLoveSystem.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace CoupleLoveSystem.Tests;
@@ -26,7 +27,7 @@ public class DiaryServiceTests
         var diaryRepo = new EfRepository<CoupleDiary>(db);
         var commentRepo = new EfRepository<CoupleDiaryComment>(db);
         var html = new HtmlSanitizerService();
-        return new DiaryService(diaryRepo, commentRepo, db, html);
+        return new DiaryService(diaryRepo, commentRepo, db, html, TestDb.NoopOrchestrator(db));
     }
 
     private static CoupleDiary SeedDiary(CoupleDbContext db, long userId, bool isPrivate = false)
@@ -175,6 +176,35 @@ public class DiaryServiceTests
         Assert.NotNull(result);
         Assert.Equal("写得真好！", result.Content);
         Assert.Equal(2, result.CreateUserId);
+    }
+
+    [Fact]
+    public async Task AddCommentAsync_私密日记_他人评论抛出Forbidden()
+    {
+        // 写路径越权回归防护：此前 AddCommentAsync 只有一句「校验可见性」的注释
+        // 而没有任何校验代码 —— 读路径都正确返回 403，唯独写路径漏了，
+        // 导致对方可以往你的私密日记里塞评论并触发通知骚扰你。
+        var svc = Build(out var db);
+        var d = SeedDiary(db, 1, isPrivate: true);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            svc.AddCommentAsync(new DiaryCommentReq { DiaryId = d.Id, Content = "偷看" }, 2));
+
+        // 确认评论确实没有落库
+        Assert.Empty(await db.DiaryComments.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [Fact]
+    public async Task AddCommentAsync_私密日记_作者本人可评论()
+    {
+        // 反向验证：越权修复不能误伤合法路径
+        var svc = Build(out var db);
+        var d = SeedDiary(db, 1, isPrivate: true);
+
+        var result = await svc.AddCommentAsync(new DiaryCommentReq { DiaryId = d.Id, Content = "自我备注" }, 1);
+
+        Assert.NotNull(result);
+        Assert.Equal(1, result.CreateUserId);
     }
 
     [Fact]

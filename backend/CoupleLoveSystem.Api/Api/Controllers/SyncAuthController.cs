@@ -1,4 +1,5 @@
 using CoupleLoveSystem.Api.Hubs;
+using CoupleLoveSystem.Application.Realtime;
 using CoupleLoveSystem.Core.Result;
 using CoupleLoveSystem.Infrastructure.Realtime;
 using Microsoft.AspNetCore.Authorization;
@@ -17,8 +18,9 @@ public class SyncAuthController : ControllerBase
 {
     private readonly IHubContext<SyncHub> _hub;
     private readonly IConnectionIdentityStore _identities;
-    public SyncAuthController(IHubContext<SyncHub> hub, IConnectionIdentityStore identities)
-        => (_hub, _identities) = (hub, identities);
+    private readonly IPresenceRegistry _presence;
+    public SyncAuthController(IHubContext<SyncHub> hub, IConnectionIdentityStore identities, IPresenceRegistry presence)
+        => (_hub, _identities, _presence) = (hub, identities, presence);
 
     [HttpPost("authenticate")]
     public async Task<IActionResult> Authenticate([FromBody] SyncAuthReq req, CancellationToken ct)
@@ -40,6 +42,9 @@ public class SyncAuthController : ControllerBase
 
         _identities.Bind(req.ConnectionId, userId, coupleId);
         await _hub.Groups.AddToGroupAsync(req.ConnectionId, SyncHub.GroupForCouple(coupleId), ct);
+        // 阶段二 3.1：握手成功即登记在线状态，并向情侣组广播细粒度 PresenceUpdate。
+        _presence.Touch(userId, coupleId);
+        await PublishPresenceUpdate(coupleId, ct);
         return Ok(ApiResults.Ok(new { online = false }, "已绑定实时同步通道"));
     }
 
@@ -48,11 +53,32 @@ public class SyncAuthController : ControllerBase
     {
         if (!string.IsNullOrWhiteSpace(req?.ConnectionId))
         {
-            var coupleId = _identities.TryGet(req.ConnectionId)?.coupleId ?? User.FindFirst("cid")?.Value;
+            var bound = _identities.TryGet(req.ConnectionId);
+            var coupleId = bound?.coupleId ?? User.FindFirst("cid")?.Value;
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+            long.TryParse(userIdClaim, out var userId);
             _identities.Unbind(req.ConnectionId);
             await _hub.Groups.RemoveFromGroupAsync(req.ConnectionId, SyncHub.GroupForCouple(coupleId), ct);
+            if (userId > 0 && !_identities.OnlineSnapshotForUser(coupleId, userId))
+                _presence.Remove(coupleId, userId);
+            await PublishPresenceUpdate(coupleId, ct);
         }
         return Ok(ApiResults.Ok(new { }, "已解除实时同步通道"));
+    }
+
+    private async Task PublishPresenceUpdate(string? coupleId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(coupleId)) return;
+        var users = _presence.Snapshot(coupleId).Select(p => new
+        {
+            userId = p.UserId,
+            state = p.State.ToString().ToLowerInvariant(),
+            lastActiveAt = p.LastActiveAt,
+            typingIn = p.TypingIn,
+            viewing = p.Viewing
+        }).ToArray();
+        await _hub.Clients.Group(SyncHub.GroupForCouple(coupleId))
+            .SendAsync("PresenceUpdate", new { users }, ct);
     }
 }
 

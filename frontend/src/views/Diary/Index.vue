@@ -1,16 +1,12 @@
 <template>
   <div class="diary-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_diary" :size="28" class="brand-icon" alt="双人日记" />
-      <h1 class="ind-label">DIARY · 双人日记</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_diary" label="DIARY · 双人日记" alt="双人日记" status="已同步" compact class="block" />
 
     <!-- 顶部：标题 + 写日记 -->
     <header class="page-head sec-head">
       <IndSectionTitle label="我们的日记" :led="true" />
-      <n-button type="primary" class="uvi-glow-border" v-press-bounce @click="openWrite">写日记</n-button>
+      <TypewriterButton label="写日记" @click="openWrite" />
     </header>
 
     <!-- 最近心情：把心情日历的概览价值融合进日记页（数据来自每篇日记的 moodScore） -->
@@ -29,7 +25,7 @@
           :aria-label="`${fmtDate(m.diaryDate)} 心情 ${m.moodScore} 分，点击查看`"
           @click="openDetail(m)"
         >
-          <IpIcon :name="moodIconName(m.moodScore)" :size="22" alt="心情" class="ms-face" />
+          <ToyFace :type="moodIconName(m.moodScore)" class="ms-face" />
           <span class="ms-score">{{ m.moodScore }}</span>
         </button>
       </div>
@@ -79,7 +75,7 @@
         <div class="row2 sub-text">
           <span v-if="d.diaryDate" class="meta"><Calendar :size="13" :stroke-width="1.8" /> {{ fmtDate(d.diaryDate) }}<span v-if="relDate(d.diaryDate)" class="diary-rel"> · {{ relDate(d.diaryDate) }}</span></span>
           <span v-if="d.weather" class="meta"><CloudSun :size="13" :stroke-width="1.8" /> {{ d.weather }}</span>
-          <span class="meta"><IpIcon :name="moodIconName(d.moodScore)" :size="15" :alt="'心情 ' + d.moodScore" /> 心情 {{ d.moodScore }}/10</span>
+          <span class="meta"><ToyFace :type="moodIconName(d.moodScore)" class="meta-face" /> 心情 {{ d.moodScore }}/10</span>
           <span class="meta author"><PenLine :size="13" :stroke-width="1.8" /> {{ authorLabel(d.createUserId) }}</span>
         </div>
         <div v-if="d.moodTag" class="mood-tag">#{{ d.moodTag }}</div>
@@ -117,6 +113,7 @@
           placeholder="写下你的心情与故事"
           :rows="4"
           :maxlength="2000"
+          @update:modelValue="onContentInput"
         />
         <LoveMoodPicker v-model="form.moodScore" label="心情" />
         <LoveChips v-model="form.weather" label="天气" :options="weatherOptions" />
@@ -150,7 +147,7 @@
           <div class="sub-text detail-meta">
             <span v-if="current.diaryDate" class="meta"><Calendar :size="13" :stroke-width="1.8" /> {{ fmtDate(current.diaryDate) }}<span v-if="relDate(current.diaryDate)" class="diary-rel"> · {{ relDate(current.diaryDate) }}</span></span>
             <span v-if="current.weather" class="meta"><CloudSun :size="13" :stroke-width="1.8" /> {{ current.weather }}</span>
-            <span class="meta"><IpIcon :name="moodIconName(current.moodScore)" :size="15" :alt="'心情 ' + current.moodScore" /> 心情 {{ current.moodScore }}/10</span>
+            <span class="meta"><ToyFace :type="moodIconName(current.moodScore)" class="meta-face" /> 心情 {{ current.moodScore }}/10</span>
             <n-tag :type="permMeta[current.permissionType]?.type ?? 'default'" size="small" round>
               {{ permMeta[current.permissionType]?.label ?? '' }}
             </n-tag>
@@ -223,12 +220,15 @@ import { usePartnerStore } from '@/store/partnerStore';
 import { useRealtime, overlaySyncMap } from '@/composables/useRealtime';
 import { useSyncSettle } from '@/composables/useSyncSettle';
 import { useOptimistic } from '@/composables/useOptimistic';
+import { useOfflineSyncRefresh } from '@/composables/useOfflineSyncRefresh';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
+import TypewriterButton from '@/components/Common/TypewriterButton.vue';
 import IpIcon from '@/components/Common/IpIcon.vue';
+import ToyFace from '@/components/Common/ToyFace.vue';
 import { moodIconName } from '@/utils/mood';
 import {
   LoveSheet, LoveInput, LoveTextarea, LoveMoodPicker,
@@ -239,7 +239,7 @@ import { feedback } from '@/utils/feedback';
 const auth = useAuthStore();
 const partner = usePartnerStore();
 const route = useRoute();
-const { useModuleSync } = useRealtime();
+const { useModuleSync, setTyping, markRead } = useRealtime();
 const myId = computed(() => auth.profile?.id ?? 0);
 
 function authorLabel(uid?: number) {
@@ -300,6 +300,7 @@ async function load() {
     loading.value = false;
   }
 }
+useOfflineSyncRefresh('diary', load);
 
 // 最近心情：心情日历融合进日记页——取带心情分的日记，按日期倒序取最近若干条，作为情绪轨迹概览
 // 心情图标映射（mood_*.png）统一走 @/utils/mood
@@ -375,6 +376,16 @@ function openWrite() {
 
 function closeWrite() {
   showWrite.value = false;
+  setTyping(null);
+}
+
+// 阶段二 3.1：输入中提示节流 —— 只在停止输入后广播一次「正在输入」，
+// 避免每个按键都打一条 SignalR 消息；关闭弹层或保存时立即清除。
+let typingTimer: ReturnType<typeof setTimeout> | null = null;
+function onContentInput() {
+  setTyping('diary');
+  if (typingTimer) clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => setTyping(null), 2500);
 }
 
 async function submit() {
@@ -535,6 +546,8 @@ function escapeRegExp(s: string) {
 async function openDetail(d: DiaryDto) {
   current.value = d;
   showDetail.value = true;
+  // 阶段二 3.1：打开详情即向伴侣广播已读回执（只含模块与 id）。
+  markRead('diary', d.id);
   comments.value = await listComments(d.id);
 }
 
@@ -579,8 +592,16 @@ async function onDelete() {
 }
 
 // ---------- 展示辅助 ----------
-const permMeta: Record<PermissionType, { label: string; type: 'success' | 'warning' | 'info' }> = {
-  1: { label: '公开', type: 'success' },
+/**
+ * 权限标签配色（2026-12 调整）：
+ * 原先把「公开」映射为 success（绿），而**绝大多数日记都是公开的** —— 于是整片日记网格
+ * 每张卡右上角都挂着一枚绿标，与卡内全玫瑰色的图标/标签体系撞色，绿色从「状态提示」
+ * 退化成「底噪」。
+ * 改为：常态（公开）用中性 default 不抢戏，只有**例外**（仅自己 / 对方可读）才上色 ——
+ * 「该被注意的例外」比「本就如此」更值得颜色。
+ */
+const permMeta: Record<PermissionType, { label: string; type: 'default' | 'warning' | 'info' }> = {
+  1: { label: '公开', type: 'default' },
   2: { label: '仅自己', type: 'warning' },
   3: { label: '对方可读', type: 'info' },
 };
@@ -617,24 +638,11 @@ const drawerWidth = computed(() => (isMobile() ? '100%' : 460));
 </script>
 
 <style scoped>
-.diary-page { max-width: 880px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+.diary-page { max-width: var(--container-read); margin: 0 auto; }
+
 .diary-rel { color: var(--color-rose); opacity: 0.85; }
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.page-head h1 { font-size: 22px; margin: 0; }
+.page-head h1 { font-size: var(--text-xl); margin: 0; }
 .sec-head { gap: 12px; }
 .sec-head :deep(.ind-sec-title) { flex: 1 1 auto; min-width: 0; margin: 0; }
 
@@ -642,37 +650,55 @@ const drawerWidth = computed(() => (isMobile() ? '100%' : 460));
 .tab {
   border: none; background: transparent; cursor: pointer;
   padding: 6px 12px; border-radius: 999px; color: var(--color-ink-3);
-  font-size: 14px; transition: all var(--dur-micro) var(--ease-love);
+  font-size: var(--text-base); transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .tab.active { background: var(--color-rose); color: var(--color-on-primary); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.diary-card { cursor: pointer; transition: box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love); }
+.diary-card { cursor: pointer; transition: box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love); overflow: hidden; }
 .diary-card-wrap { display: block; transform-style: preserve-3d; }
 .diary-card:hover { box-shadow: var(--elev-3); border-color: var(--color-rose-soft); }
+/* 票根：左右半圆缺口。
+   2026-12 修正：缺口原先填 --color-rose-soft（粉色），但票根缺口的语义是「在卡片边缘挖掉一个半圆」，
+   露出的应该是**卡片背后的页面底色**。填粉色会让它读作「卡片边缘粘了一块粉色污渍」而非切口
+   （截图里卡片左右缘那两块粉色即此）。改用页面底色 --color-cream，明暗模式自动跟随。 */
+.diary-card::before, .diary-card::after {
+  content: ""; position: absolute; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--color-cream); z-index: 2;
+}
+.diary-card::before { left: -8px; }
+.diary-card::after { right: -8px; }
 .diary-card:focus-visible { outline: 2px solid var(--color-rose); outline-offset: 2px; }
 .row1 { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.title { font-weight: 500; flex: 1; }
-.row2 { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 13px; }
+/* 卡片标题：原仅 font-weight:500 且继承 15px 正文，与元信息（13px）的差距只有 2px，
+   层级几乎不存在 —— 提到 --text-md + 600，让「标题 / 元信息 / 标签」三级拉开。 */
+.title { font-weight: 600; font-size: var(--text-md); flex: 1; line-height: 1.4; }
+.row2 { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: var(--text-sm); }
 .meta { display: inline-flex; align-items: center; gap: 4px; color: var(--color-ink-3); }
 .meta :deep(svg) { color: var(--color-rose-text); flex: 0 0 auto; }
-.mood-tag { color: var(--color-rose-text); font-size: 12px; margin-top: 6px; }
+.mood-tag { color: var(--color-rose-text); font-size: var(--text-xs); margin-top: 6px; }
 
-.mood-strip { padding: 16px 16px; margin-bottom: 16px; }
-.ms-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
-.ms-title { font-weight: 600; font-size: 15px; }
-.ms-sub { font-size: 12px; color: var(--color-ink-3); }
+/* 2026-12 收紧留白：心情条原本是整行宽（880px）卡片，但 6 枚 chip 只占左侧约 40%，
+   右侧 60% 是无意义空白 —— 卡片边界变清晰后，这种空洞感反而更显眼。
+   改为内容自适应宽度（fit-content），让它成为一枚紧凑的小部件；
+   chip 变多时仍能靠 max-width:100% + flex-wrap 正常换行，不会溢出。 */
+.mood-strip { padding: 18px; margin-bottom: 16px; width: fit-content; max-width: 100%; }
+.ms-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+.ms-title { font-weight: 600; font-size: var(--text-md); }
+.ms-sub { font-size: var(--text-xs); color: var(--color-ink-3); }
 .ms-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .ms-chip {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 44px; height: 44px; border: none; border-radius: 12px; cursor: pointer;
+  width: 46px; height: 46px; border: none; border-radius: 12px; cursor: pointer;
   transition: transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
-.ms-chip:hover { box-shadow: var(--elev-2); }
+.ms-chip:hover { box-shadow: var(--elev-2); transform: translateY(-2px); }
 .ms-chip:active { transform: scale(0.92); }
 .ms-chip:focus-visible { outline: 2px solid var(--color-rose); outline-offset: 2px; }
-.ms-face { width: 22px; height: 22px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.08)); }
-.ms-score { font-size: 11px; color: var(--color-ink-2); margin-top: 2px; font-weight: 600; }
+.ms-face { font-size: 16px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.08)); }
+.meta-face { font-size: var(--text-md); line-height: 1; display: inline-flex; vertical-align: -2px; margin-right: 2px; }
+.ms-score { font-size: var(--text-2xs); color: var(--color-ink-2); margin-top: 3px; font-weight: 600; }
 
 .detail-actions { display: flex; justify-content: flex-end; margin-bottom: 10px; }
 .detail-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
@@ -681,19 +707,20 @@ const drawerWidth = computed(() => (isMobile() ? '100%' : 460));
 
 .comment { padding: 10px 0; border-top: 1px solid var(--color-ink-soft); }
 .comment-body { margin-top: 4px; }
-.comment-box { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.comment-box { position: relative; display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.diary-page :deep(.n-drawer-footer) { display: block; padding: 14px 20px 18px; }
 .comment-input :deep(.n-input__textarea),
 .comment-input :deep(textarea) {
-  font-size: 15px;
+  font-size: var(--text-md);
   line-height: 1.65;
   padding: 12px 16px;
   resize: vertical;
 }
 .comment-box .n-button { align-self: flex-end; min-width: 92px; }
-.comment-hint { font-size: 12px; }
+.comment-hint { font-size: var(--text-xs); }
 .comment-hint kbd {
   background: var(--color-surface-2); border: 1px solid var(--color-border);
-  border-radius: 4px; padding: 0 5px; font-family: var(--font-mono); font-size: 11px;
+  border-radius: 4px; padding: 0 5px; font-family: var(--font-mono); font-size: var(--text-2xs);
 }
 .mention-pop {
   position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 6px;
@@ -704,19 +731,13 @@ const drawerWidth = computed(() => (isMobile() ? '100%' : 460));
 .mention-item {
   display: block; width: 100%; text-align: left; cursor: pointer;
   border: none; background: transparent; color: var(--color-ink);
-  padding: 7px 10px; border-radius: 7px; font-size: 14px;
+  padding: 7px 10px; border-radius: 7px; font-size: var(--text-base);
 }
 .mention-item.active, .mention-item:hover {
   background: var(--color-rose-soft, rgba(214, 51, 108, 0.10)); color: var(--color-rose-text);
 }
-.mention-empty { padding: 8px 10px; font-size: 13px; color: var(--color-ink-3); }
+.mention-empty { padding: 8px 10px; font-size: var(--text-sm); color: var(--color-ink-3); }
 .mention { color: var(--color-rose-text); font-weight: 600; }
 
 .diary-form { display: flex; flex-direction: column; gap: 16px; }
-
-@media (max-width: 767px) {
-  .brand { padding: 10px 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
-}
 </style>

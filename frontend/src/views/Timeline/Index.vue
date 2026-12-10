@@ -4,11 +4,10 @@
 
     <template v-else>
       <!-- 品牌条 -->
-      <div class="brand">
-        <IpIcon name="module_timeline" :size="28" class="brand-icon" alt="时间轴" />
-        <h1 class="ind-label">TIMELINE · 我们的时间轴</h1>
-        <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-      </div>
+      <ModuleBrandBar icon="module_timeline" label="TIMELINE · 我们的时间轴" alt="时间轴" status="已同步" compact />
+
+      <!-- 阶段三 4.4：自然语言检索，显式继承情侣与私密权限 -->
+      <SemanticSearchPanel />
 
       <div class="tl-page">
         <!-- 左侧筛选 -->
@@ -138,8 +137,8 @@ import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
+import SemanticSearchPanel from '@/components/Common/SemanticSearchPanel.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
 import { useRealtime, AGGREGATE_SYNC_MODULES } from '@/composables/useRealtime';
 import { useSyncSettle } from '@/composables/useSyncSettle';
@@ -274,20 +273,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.tl-root { max-width: 1100px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin: 16px 0 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500; color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.tl-root { max-width: var(--container-wide); margin: 0 auto; }
+.brand { --brand-mt: 16px; }
 
 .tl-page { display: flex; gap: 20px; align-items: flex-start; }
 .tl-filter {
@@ -296,16 +283,16 @@ onMounted(() => {
   box-shadow: var(--shadow-card);
 }
 .tl-filter-title { font-weight: 500; margin-bottom: 12px; }
-.tl-filter-sub { margin-top: 16px; font-size: 13px; color: var(--color-ink-2); }
+.tl-filter-sub { margin-top: 16px; font-size: var(--text-sm); color: var(--color-ink-2); }
 .tl-tip { margin-top: 12px; }
 
 .tl-chips { display: flex; flex-direction: column; gap: 8px; }
 .tl-chip {
   display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 7px 10px; border-radius: 10px; cursor: pointer; font-size: 13px;
+  padding: 7px 10px; border-radius: 10px; cursor: pointer; font-size: var(--text-sm);
   background: var(--color-surface-glass, var(--color-surface-2)); border: 1px solid var(--color-border-subtle); color: var(--color-ink-2);
   backdrop-filter: var(--glass-blur);
-  transition: all 0.18s var(--ease-love);
+  transition: background-color 0.18s var(--ease-love), border-color 0.18s var(--ease-love), color 0.18s var(--ease-love), transform 0.18s var(--ease-love), box-shadow 0.18s var(--ease-love);
 }
 .tl-chip.t-anniversary { --chip-c: var(--color-semantic-anniv); }
 .tl-chip.t-diary { --chip-c: var(--color-semantic-diary); }
@@ -314,7 +301,7 @@ onMounted(() => {
 .tl-chip:hover { border-color: var(--chip-c, var(--color-rose)); }
 .tl-chip.active { border-color: var(--chip-c, var(--color-rose)); background: color-mix(in srgb, var(--chip-c, var(--color-rose)) 12%, transparent); color: var(--color-ink); font-weight: 500; }
 .tl-chip-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--chip-c, var(--color-rose)); }
-.tl-chip-count { margin-left: auto; font-size: 12px; color: var(--color-ink-3); }
+.tl-chip-count { margin-left: auto; font-size: var(--text-xs); color: var(--color-ink-3); font-variant-numeric: tabular-nums; }
 .tl-chip-clear { margin-top: 8px; }
 
 .tl-wrap { flex: 1; min-width: 0; }
@@ -327,8 +314,8 @@ onMounted(() => {
   transition: transform 0.18s var(--ease-love);
 }
 html:not(.reduce-motion) .tl-stat:hover { transform: translateY(-2px); }
-.tl-stat-num { font-size: 20px; font-weight: 600; line-height: 1.1; }
-.tl-stat-label { font-size: 11px; color: var(--color-ink-3); margin-top: 2px; }
+.tl-stat-num { font-size: 20px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tl-stat-label { font-size: var(--text-2xs); color: var(--color-ink-3); margin-top: 2px; }
 .tl-stat-total .tl-stat-num { color: var(--color-accent-text); }
 .tl-stat.t-anniversary .tl-stat-num { color: var(--color-semantic-anniv); }
 .tl-stat.t-diary .tl-stat-num { color: var(--color-semantic-diary); }
@@ -336,10 +323,22 @@ html:not(.reduce-motion) .tl-stat:hover { transform: translateY(-2px); }
 .tl-stat.t-conflict .tl-stat-num { color: var(--color-semantic-conflict); }
 
 .tl-group { position: relative; }
+/* 吸顶落点实测（Chrome）：落点 = 滚动容器 main.content 的 padding-top + 本值。
+   原先写死 top: 60px，但在「内容区自身滚动」的布局下，顶栏并不在滚动容器内 ——
+   这个 60px 是给早期 fixed 顶栏留的旧账，等于让年份标签悬在顶栏下沿 92px 处，
+   上方那 92px 会露出正在滚出的卡片内容（就是"年份没在最顶层、上方有段留空"）。
+   改为抵消内容区上内边距，落点回到 0，真正贴合顶栏下沿。 */
 .tl-year {
-  position: sticky; top: 60px; z-index: 5;
-  font-size: 15px; font-weight: 600; color: var(--color-ink-1);
-  background: var(--color-bg, #fff); padding: 6px 0; margin: 4px 0 16px;
+  position: sticky; top: calc(-1 * var(--content-pad-top, 32px)); z-index: 5;
+  /* 本块原先引用了两个**从未定义过**的幽灵令牌：
+       color: var(--color-ink-1)      → 无 fallback，属性失效 ⇒ 靠继承祖先色兜底
+       background: var(--color-bg, #fff) → 有 fallback ⇒ 暗色下恒为纯白底
+     两者叠在一起就是"暗色模式里年份标签是一条白底浅字的白条"（实测对比度 1.16:1）。
+     现取真实令牌：文字 --color-ink（实测旧渲染色 rgb(31,41,55)/rgb(243,236,238)
+     与本令牌定义逐位相同，属零视觉变化的等价修正）；底色 --color-surface。 */
+  font-size: var(--text-md); font-weight: 600; color: var(--color-ink);
+  /* 必须不透明：粘住时它要盖住从下方滚过的卡片 */
+  background: var(--color-surface); padding: 6px 0; margin: 4px 0 16px;
   border-bottom: 1px solid var(--color-border);
 }
 .tl { position: relative; padding-left: 24px; }
@@ -363,21 +362,21 @@ html.reduce-motion .tl-item { animation: none; }
 .tl-card { padding: 16px 16px; transition: box-shadow 0.18s var(--ease-love), transform 0.18s var(--ease-love); }
 html:not(.reduce-motion) .tl-card:hover { box-shadow: var(--shadow-card-hover, 0 8px 24px -10px rgba(31,41,55,0.18)); }
 .tl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.tl-date { color: var(--color-ink-3); font-size: 12px; }
+.tl-date { color: var(--color-ink-3); font-size: var(--text-xs); }
 .tl-rel { margin-left: 6px; color: var(--color-accent-text); }
 .tl-title { font-weight: 500; }
-.tl-summary { color: var(--color-ink-2); font-size: 13px; margin-top: 4px; }
+.tl-summary { color: var(--color-ink-2); font-size: var(--text-sm); margin-top: 4px; }
 .tl-summary b { color: var(--color-accent-text); }
 .tl-expired { color: var(--color-ink-3); }
 .tl-expand {
   margin-top: 6px; background: none; border: none; color: var(--color-rose-text);
-  font-size: 12px; cursor: pointer; padding: 0;
+  font-size: var(--text-xs); cursor: pointer; padding: 0;
 }
 
 @media (max-width: 767px) {
-  .brand { padding: 10px 16px; margin: 12px 0 8px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  .brand { --brand-mt: 12px; }
+  
+  
   .tl-page { flex-direction: column; width: 100%; max-width: 100%; }
   .tl-wrap { width: 100%; max-width: 100%; }
   .tl-filter { width: 100%; position: static; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

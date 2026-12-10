@@ -37,6 +37,13 @@ public class GlobalExceptionMiddleware
                 ConflictException => ErrorCode.Conflict,
                 UnauthorizedException => ErrorCode.Unauthorized,
                 RateLimitedException => ErrorCode.TooManyRequests,
+                // 参数校验失败是「调用方的问题」而非服务端故障：必须返回 400 + 可读文案，
+                // 否则用户填错一个时间就会看到「服务器开小差了」——既误导又不利于排查。
+                // 注意：ArgumentException 的派生类（ArgumentNullException / ArgumentOutOfRangeException）
+                // 也会命中此分支。其中来自框架内部的那些（如 EF 传参）语义上并非用户输入错误，
+                // 因此 Controller 里应只对**显式校验**用 `throw new ArgumentException(...)`，
+                // 且文案必须对用户可读、不得含内部细节。
+                ArgumentException => ErrorCode.ParamInvalid,
                 _ => ErrorCode.ServerError
             };
 

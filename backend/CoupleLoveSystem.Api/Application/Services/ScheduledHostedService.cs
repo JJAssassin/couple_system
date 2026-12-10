@@ -1,4 +1,6 @@
 using CoupleLoveSystem.Api;
+using CoupleLoveSystem.Api.Observability;
+using CoupleLoveSystem.Application.Notifications;
 using CoupleLoveSystem.Domain.Entities;
 using CoupleLoveSystem.Core.Enums;
 using CoupleLoveSystem.Infrastructure.Redis;
@@ -19,13 +21,19 @@ public class ScheduledHostedService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ScheduledHostedService> _logger;
     private readonly IDistributedJobLock _lock;
+    private readonly AppMetrics? _metrics;
     private Timer? _timer;
 
-    public ScheduledHostedService(IServiceScopeFactory scopeFactory, ILogger<ScheduledHostedService> logger, IDistributedJobLock jobLock)
+    public ScheduledHostedService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<ScheduledHostedService> logger,
+        IDistributedJobLock jobLock,
+        AppMetrics? metrics = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _lock = jobLock;
+        _metrics = metrics;
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
@@ -46,9 +54,9 @@ public class ScheduledHostedService : BackgroundService
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<CoupleDbContext>();
             var sync = scope.ServiceProvider.GetRequiredService<SyncBroadcaster>();
-            var notifier = scope.ServiceProvider.GetRequiredService<SystemMessageEmailNotifier>();
+            var orchestrator = scope.ServiceProvider.GetRequiredService<NotificationOrchestrator>();
             var notify = new System.Collections.Generic.HashSet<string>();
-            var toNotify = new System.Collections.Generic.List<CoupleSystemMessage>();
+            var toNotify = new System.Collections.Generic.List<NotificationPayload>();
             var now = DateTime.UtcNow;
 
             // 1) 定时留言解锁（后台作业无 HTTP 上下文，忽略情侣空间过滤以处理全部情侣的到期留言）
@@ -59,18 +67,16 @@ public class ScheduledHostedService : BackgroundService
             {
                 msg.IsUnlocked = true;
                 if (msg.CoupleId != null) notify.Add(msg.CoupleId);
-                var sysMsg = new CoupleSystemMessage
+                toNotify.Add(new NotificationPayload
                 {
                     ReceiverUserId = msg.ReceiverUserId ?? 0,
                     Title = "私密留言已解锁",
                     Content = "你有一条定时私密留言可以查看啦～",
-                    MessageType = MessageType.Other,
-                    IsRead = false,
-                    CreateUserId = msg.CreateUserId,
-                    CreateTime = now
-                };
-                db.SystemMessages.Add(sysMsg);
-                toNotify.Add(sysMsg);
+                    Type = MessageType.Other,
+                    DeepLink = "/board",
+                    // 幂等键含留言 Id：多实例并发或重试时同一留言只打扰用户一次
+                    DedupeKey = $"board-unlock:{msg.Id}"
+                });
             }
 
             // 2) 纪念日提醒（双方都会收到；忽略情侣空间过滤，处理全部情侣的到期提醒）
@@ -86,18 +92,17 @@ public class ScheduledHostedService : BackgroundService
                     .ToListAsync(ct);
                 foreach (var uid in memberIds)
                 {
-                    var annMsg = new CoupleSystemMessage
+                    toNotify.Add(new NotificationPayload
                     {
                         ReceiverUserId = uid,
                         Title = "纪念日提醒",
                         Content = $"「{a.Name}」还有 {a.RemindDays} 天就要到啦",
-                        MessageType = MessageType.Anniversary,
-                        IsRead = false,
-                        CreateUserId = a.CreateUserId,
-                        CreateTime = now
-                    };
-                    db.SystemMessages.Add(annMsg);
-                    toNotify.Add(annMsg);
+                        Type = MessageType.Anniversary,
+                        DeepLink = "/anniversary",
+                        // 幂等键含纪念日 Id + 本次提醒时刻：同一次到期只发一次，
+                        // 而明年重新装填 NextRemindTime 后键会变，不会误伤下一年的提醒
+                        DedupeKey = $"anniversary:{a.Id}:{a.NextRemindTime:yyyyMMddHHmm}"
+                    });
                 }
                 if (a.CoupleId != null) notify.Add(a.CoupleId);
                 // 重新装填下一次提醒时间：
@@ -125,14 +130,17 @@ public class ScheduledHostedService : BackgroundService
                     foreach (var cid in notify)
                         await sync.NotifySignalAsync(new SyncSignal("message", new[] { new SyncChange("reload", null) }), cid, ct);
                 }
-                // 邮件通知（最佳努力）：在核心链路（落库 + 实时推送）完成之后再发，
-                // 且各自包 try/catch，确保任何邮件失败都不会连累站内消息落库与实时推送。
-                foreach (var m in toNotify)
+                // 通知编排（落库站内消息 + 按偏好并发投递到推送/邮件渠道）。
+                // 逐条独立 try/catch：任一条失败都不连累其余通知与已完成的落库/实时推送。
+                foreach (var payload in toNotify)
                 {
-                    try { await notifier.NotifyAsync(m, ct); }
-                    catch { /* 邮件异常已在 notifier/sender 内部记录，不影响主流程 */ }
+                    try { await orchestrator.DispatchAsync(payload, ct: ct); }
+                    catch { /* 编排器内部已吞异常并记日志，这里再兜一层 */ }
                 }
             }
+
+            // 告警 6.5：只有完整跑完一轮才打心跳；失败轮不打卡，Prometheus 连续 5 分钟无增长即告警。
+            _metrics?.JobHeartbeats.Add(1);
         }
         catch (Exception ex)
         {

@@ -15,7 +15,7 @@
         :aria-pressed="sameRange(modelValue, m.value)"
         @click="pick(m.value)"
       >
-        <IpIcon :name="m.icon" :size="26" :alt="m.label" class="lf-mood-face" />
+        <ToyFace :type="m.icon" :active="sameRange(modelValue, m.value)" interactive />
       </button>
     </div>
   </div>
@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ToyFace from '@/components/Common/ToyFace.vue';
 import { MOOD_LEVELS, moodIconName } from '@/utils/mood';
 
 const props = withDefaults(
@@ -32,7 +32,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ (e: 'update:modelValue', v: number): void }>();
 
-// 5 档卡通心情（1→10 由低到高）：点击取各档代表分；历史任意 1-10 分按档位高亮
+// 5 档玩具心情（1→10 由低到高）：点击取各档代表分；历史任意 1-10 分按档位高亮
 const moods = MOOD_LEVELS;
 const current = computed(() => moods.find((m) => m.icon === moodIconName(props.modelValue)));
 
@@ -60,31 +60,29 @@ function pick(v: number) {
 .lf-moods {
   display: grid;
   grid-template-columns: repeat(5, minmax(44px, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 .lf-mood {
   aspect-ratio: 1;
   border: none;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--color-surface-2);
   cursor: pointer;
   display: grid;
   place-items: center;
+  font-size: 22px;
   transition:
-    transform var(--dur-micro) var(--fx-ease-back),
     background var(--dur-micro) var(--ease-love),
-    box-shadow var(--dur-micro) var(--ease-love);
+    box-shadow var(--dur-micro) var(--ease-love),
+    transform var(--dur-micro) ease-out;
 }
-/* IpIcon 是 img：由组件层控制缩放，按钮内做弹性动画 */
-.lf-mood-face { transition: transform var(--dur-micro) var(--fx-ease-back); }
 .lf-mood:hover { background: var(--color-rose-soft); }
-.lf-mood:active { transform: scale(0.9); }
+.lf-mood:active { transform: scale(0.92); }
 .lf-mood.active {
   background: var(--color-rose-soft);
   box-shadow: 0 0 0 2px var(--color-rose);
 }
-.lf-mood.active .lf-mood-face { transform: scale(1.25); }
 @media (max-width: 380px) {
-  .lf-mood-face { width: 22px; height: 22px; }
+  .lf-mood { font-size: 19px; }
 }
 </style>

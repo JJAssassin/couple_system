@@ -49,8 +49,8 @@
   transform: translateY(0);
 }
 /* 降低动效偏好：直接显示，不做任何位移/淡入，杜绝晕动与可读性问题 */
-:global(html.reduce-motion) .page-enter-active,
-:global(html.reduce-motion) .page-leave-active {
+:global(html.reduce-motion .page-enter-active),
+:global(html.reduce-motion .page-leave-active) {
   transition: none;
 }
 </style>

@@ -79,6 +79,9 @@ public class ConnectionIdentityStoreTests
         store.Unbind("c1");
         Assert.Null(store.TryGet("c1"));
         Assert.Equal(1, store.OnlineSnapshot()["cid-A"]);
+        Assert.False(store.OnlineSnapshotForUser("cid-A", 1));
+        Assert.True(store.OnlineSnapshotForUser("cid-A", 2));
+        Assert.False(store.OnlineSnapshotForUser("cid-B", 2));
     }
 }
 

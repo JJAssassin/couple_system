@@ -85,11 +85,13 @@ onMounted(() => nextTick(autoGrow));
   padding: 12px 16px;
   transition:
     box-shadow var(--dur-micro) var(--ease-love),
-    background var(--dur-micro) var(--ease-love);
+    background var(--dur-micro) var(--ease-love),
+    transform var(--dur-micro) var(--ease-love);
 }
 .lf-textarea-wrap.is-focused {
   background: var(--color-surface);
   box-shadow: 0 0 0 3px var(--color-rose-soft);
+  transform: translateY(-2px);
 }
 .lf-textarea-wrap.is-invalid {
   box-shadow: 0 0 0 3px rgba(229, 90, 104, 0.18);

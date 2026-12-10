@@ -2,13 +2,13 @@
   <section class="block">
     <IndSectionTitle label="恋爱里程碑" :led="true" />
     <div class="ms-strip">
-      <div v-for="m in list" :key="m.days" class="ms" :class="{ reached: m.reached }" role="button" tabindex="0" :aria-label="m.title" @click="go" @keydown.enter.prevent="go" @keydown.space.prevent="go">
+      <div v-for="m in list" :key="m.days" class="ms" :class="{ reached: m.reached, peak: m.isPeak }" role="button" tabindex="0" :aria-label="m.title" @click="go" @keydown.enter.prevent="go" @keydown.space.prevent="go">
         <span class="ms-ico"><component :is="m.icon" :size="20" :stroke-width="1.8" /></span>
         <div class="ms-title">{{ m.title }}</div>
         <div class="ms-days">{{ m.days }} 天</div>
         <div v-if="m.reached" class="ms-tag">已达成 · {{ m.reachedDate }}</div>
         <template v-else>
-          <div class="ms-bar"><i :style="{ width: m.progress + '%' }"></i></div>
+          <div class="ms-bar"><i :style="{ '--bar-p': m.progress / 100 }"></i></div>
           <div class="ms-left">还差 {{ m.days - totalDays }} 天</div>
         </template>
       </div>
@@ -39,6 +39,7 @@ const DEFS = [
 const list = computed(() => {
   const start = props.loveStartTime ? new Date(props.loveStartTime) : null;
   const startValid = start && !isNaN(start.getTime());
+  const maxReached = Math.max(0, ...DEFS.map((d) => (props.totalDays >= d.days ? d.days : 0)));
   return DEFS.map((d) => {
     const reached = props.totalDays >= d.days;
     let reachedDate = '';
@@ -52,8 +53,11 @@ const list = computed(() => {
       reached,
       reachedDate,
       progress: Math.min(100, Math.round((props.totalDays / d.days) * 100)),
+      isPeak: reached && d.days === maxReached,
     };
-  });
+  })
+  // 主角卡置顶：最近达成的荣誉排第一个，其余按天数升序
+  .sort((a, b) => (b.isPeak ? 1 : 0) - (a.isPeak ? 1 : 0) || a.days - b.days);
 });
 
 function go() {
@@ -80,16 +84,32 @@ function go() {
   border-radius: var(--radius-md);
   padding: 16px 12px;
   text-align: center;
-  box-shadow: var(--shadow-card);
-  transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love);
+  box-shadow: var(--elev-2);
+  transition: transform var(--dur-pop) var(--spring-smooth), box-shadow var(--dur-pop) var(--spring-smooth), border-color var(--dur-pop) var(--spring-smooth);
 }
 html:not(.reduce-motion) .ms:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
 }
+/* 已达成：只给一层很轻的玫瑰底 + 淡玫瑰描边。
+   2026-12 调整：原先直接用满色 var(--color-rose) 描边，而一对情侣的里程碑**通常全部已达成**
+   —— 实测 6 张卡整排都是粉框，与全站「暖灰描边 + 玫瑰仅作点缀」的卡片语言冲突，
+   粉色从「强调」退化成「底噪」，真正该突出的主角卡（.ms.peak）反而淹没其中。
+   现在已达成只做弱化提示，把满色描边留给唯一的 peak 卡。 */
 .ms.reached {
-  background: linear-gradient(160deg, var(--color-rose-soft), var(--color-surface));
-  border-color: var(--color-rose);
+  background: linear-gradient(160deg, var(--color-rose-soft), var(--color-surface) 72%);
+  border-color: color-mix(in srgb, var(--color-rose) 32%, transparent);
 }
+/* 最近达成的节点升格为主角卡：同族更强视觉权重，解除整排同质。
+   （注：此前 .ms.peak 整块被重复定义了两次 —— 后一份覆盖前一份且内容完全相同，属死代码，已合并。） */
+.ms.peak {
+  flex-basis: 158px;
+  background: linear-gradient(170deg, var(--color-rose-soft), var(--color-surface) 72%);
+  border: 1.5px solid var(--color-rose);
+  box-shadow: 0 10px 26px -10px rgba(255, 111, 125, 0.5);
+}
+.ms.peak .ms-ico { color: var(--color-rose-text); }
+.ms.peak .ms-days { color: var(--color-rose-text); }
+.ms.peak .ms-tag { color: var(--color-rose-text); font-weight: 600; }
 .ms-ico {
   color: var(--color-rose-text);
   display: inline-flex;
@@ -123,9 +143,12 @@ html:not(.reduce-motion) .ms:hover {
 .ms-bar i {
   display: block;
   height: 100%;
+  width: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--color-rose-vivid), var(--color-rose));
-  transition: width var(--dur-page) var(--ease-love);
+  transform-origin: left center;
+  transform: scaleX(var(--bar-p, 0));
+  transition: transform var(--dur-page) var(--ease-love);
 }
 .ms-left {
   font-size: 11px;

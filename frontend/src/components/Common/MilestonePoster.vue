@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <transition name="poster-fade">
-      <div v-if="visible" class="mp-mask" @click.self="close">
+      <div v-if="visible" class="mp-mask" :style="posterVars" @click.self="close">
         <div ref="dialogEl" class="mp-dialog" v-bind="dialogAttrs" @click.stop>
           <div class="mp-head">
             <span class="mp-title">纪念海报</span>
@@ -16,7 +16,7 @@
 
             <!-- 预览舞台 -->
             <div class="mp-stage">
-              <div ref="posterRef" class="mp-poster">
+              <div ref="posterRef" class="mp-poster" :style="posterVars">
                 <!-- 漂浮小心（装饰，不影响导出主画面） -->
                 <span class="mp-heart h1">♥</span>
                 <span class="mp-heart h2">♥</span>
@@ -58,6 +58,7 @@ import { useMessage } from 'naive-ui';
 import { NButton } from 'naive-ui';
 import html2canvas from 'html2canvas';
 import { useDialogA11y } from '@/composables/useDialogA11y';
+import { posterVars, POSTER } from '@/assets/style/posterPalette';
 
 /**
  * MilestonePoster —— 整百天 / 整周年纪念海报（P2-14）
@@ -119,7 +120,7 @@ async function renderPoster(): Promise<HTMLCanvasElement | null> {
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: '#ff6f7d',
+      backgroundColor: POSTER.rose,
       logging: false,
     });
     return canvas;
@@ -167,25 +168,25 @@ async function handleShare() {
 <style scoped>
 .mp-mask {
   position: fixed; inset: 0; z-index: 1000;
-  background: rgba(40, 32, 30, 0.55);
+  background: var(--po-scrim);
   display: flex; align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
 .mp-dialog {
   width: min(430px, 94vw); max-height: 92vh;
-  background: #fbf7f2; border-radius: 18px;
+  background: var(--po-paper); border-radius: 18px;
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.5);
   display: flex; flex-direction: column; overflow: hidden;
 }
 .mp-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 16px; border-bottom: 1px solid #efe6db; flex-shrink: 0;
+  padding: 12px 16px; border-bottom: 1px solid var(--po-line); flex-shrink: 0;
 }
-.mp-title { font-size: 15px; font-weight: 700; color: #4a3e39; }
+.mp-title { font-size: 15px; font-weight: 700; color: var(--po-ink); }
 .mp-close {
   width: 30px; height: 30px; border-radius: 50%; border: none;
-  background: #f0e7dc; color: #6b5d54; font-size: 20px; line-height: 1; cursor: pointer;
+  background: var(--po-sand); color: var(--po-ink2); font-size: 20px; line-height: 1; cursor: pointer;
 }
-.mp-close:hover { background: #e7dccd; }
+.mp-close:hover { background: var(--po-sand-deep); }
 .mp-body {
   padding: 16px; overflow-y: auto;
   display: flex; flex-direction: column; align-items: center;
@@ -208,8 +209,8 @@ async function handleShare() {
   background:
     radial-gradient(90% 60% at 20% 0%, rgba(255, 255, 255, 0.28), transparent 55%),
     radial-gradient(70% 50% at 85% 100%, rgba(255, 136, 147, 0.55), transparent 60%),
-    linear-gradient(160deg, #ff6f7d 0%, #ff5e72 58%, #ff8893 100%);
-  color: #2b1416; text-align: center; user-select: none;
+    linear-gradient(160deg, var(--po-rose) 0%, var(--po-rose-vivid) 58%, var(--po-rose-hover) 100%);
+  color: var(--po-ink); text-align: center; user-select: none;
   overflow: hidden;
 }
 .mp-heart {
@@ -222,25 +223,25 @@ async function handleShare() {
 .mp-top {
   display: flex; justify-content: space-between; align-items: baseline;
   font-family: ui-monospace, "JetBrains Mono", monospace;
-  font-size: 21px; letter-spacing: 0.14em; color: rgba(43, 20, 22, 0.7);
+  font-size: 21px; letter-spacing: 0.14em; color: rgba(58, 46, 48, 0.7);
 }
-.mp-date { font-size: 21px; letter-spacing: 0.08em; color: rgba(43, 20, 22, 0.55); }
+.mp-date { font-size: 21px; letter-spacing: 0.08em; color: rgba(58, 46, 48, 0.55); }
 .mp-main { margin-top: 90px; }
 .mp-label {
   font-family: "Noto Serif SC", "Songti SC", "STZhongsong", "SimSun", serif;
-  font-size: 30px; font-weight: 700; letter-spacing: 0.1em; color: rgba(43, 20, 22, 0.85);
+  font-size: 30px; font-weight: 700; letter-spacing: 0.1em; color: rgba(58, 46, 48, 0.85);
 }
 .mp-num-row { display: flex; align-items: baseline; justify-content: center; gap: 16px; margin-top: 30px; }
 .mp-num {
   font-family: "Noto Serif SC", "Songti SC", "STZhongsong", "SimSun", serif;
-  font-size: 150px; font-weight: 800; line-height: 1; color: #2b1416; letter-spacing: -0.02em;
+  font-size: 150px; font-weight: 800; line-height: 1; color: var(--po-ink); letter-spacing: -0.02em;
 }
-.mp-unit { font-size: 42px; font-weight: 700; color: #2b1416; }
+.mp-unit { font-size: 42px; font-weight: 700; color: var(--po-ink); }
 .mp-rule { display: flex; align-items: center; gap: 20px; margin: 40px 0 32px; }
-.mp-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(43, 20, 22, 0.45), transparent); }
-.mp-heart-big { font-size: 34px; color: #2b1416; line-height: 1; }
+.mp-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(58, 46, 48, 0.45), transparent); }
+.mp-heart-big { font-size: 34px; color: var(--po-ink); line-height: 1; }
 .mp-sign {
   font-family: ui-monospace, "JetBrains Mono", monospace;
-  font-size: 22px; letter-spacing: 0.06em; color: rgba(43, 20, 22, 0.75);
+  font-size: 22px; letter-spacing: 0.06em; color: rgba(58, 46, 48, 0.75);
 }
 </style>

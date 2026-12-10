@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, h } from 'vue';
+import LoveSuccessCard from '@/components/Common/LoveSuccessCard.vue';
 import type { MessageApi, NotificationApi } from 'naive-ui';
 import { NButton } from 'naive-ui';
 
@@ -46,6 +47,15 @@ export const useNotifyStore = defineStore('notify', () => {
     notify: (title: string, content: string) => {
       _ntf?.create({ title, content });
       announce(content || title, false);
+    },
+    // 玫瑰成功卡片：图标 + 标题 + 描述（Uiverse 成功提示卡玫瑰化）
+    successCard: (title: string, desc = '') => {
+      _ntf?.create({
+        content: () => h(LoveSuccessCard, { title, desc }),
+        duration: 4500,
+        closable: true,
+      });
+      announce(desc || title, false);
     },
     // 请求层错误（网络异常/5xx）的浪漫风兜底：标题 + 文案 + 可选「重试一下」按钮。
     // 与 #1 路由错误边界互补——#1 兜渲染层异常，本方法兜接口层异常；

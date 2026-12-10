@@ -52,7 +52,13 @@ defineEmits<{ (e: 'action'): void }>();
   text-align: center; padding: 40px 20px; border-radius: var(--radius-lg);
   background: var(--color-surface-2);
   border: 1px dashed var(--color-border);
+  animation: empty-in 0.5s var(--ease-love) both;
 }
+@keyframes empty-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.reduce-motion .ind-empty { animation: none; }
 .art { position: relative; width: 96px; height: 96px; margin: 0 auto 16px; }
 .art.no-art { width: auto; height: auto; margin-bottom: 4px; }
 .art-svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.5; }

@@ -88,10 +88,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .fx-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 12px; }
 .fx-drawer-title { font-size: 16px; font-weight: 700; color: var(--color-ink); }
 .fx-drawer-close {
-  border: none; background: var(--color-surface-2); width: 30px; height: 30px;
+  position: relative; border: none; background: var(--color-surface-2); width: 30px; height: 30px;
   border-radius: 50%; font-size: 18px; cursor: pointer; color: var(--color-ink-2);
-  transition: all var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease);
+  transition: transform var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease), color var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease), background-color var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease);
 }
+.fx-drawer-close::before { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
 .fx-drawer-close:hover { color: var(--color-rose-text); }
 .fx-drawer-body { max-height: 70vh; overflow: auto; }
 @keyframes fx-drawer-down { from { transform: translateY(0); } to { transform: translateY(100%); } }

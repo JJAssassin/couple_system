@@ -39,13 +39,13 @@ const emit = defineEmits<{ (e: 'cancel'): void; (e: 'save'): void }>();
   min-width: 84px;
   min-height: 46px;
   border: none;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--color-surface-2);
   color: var(--color-ink-2);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .lsb-cancel:hover { background: var(--color-ink-soft); }
 .lsb-cancel:active { transform: scale(0.97); }
@@ -55,23 +55,25 @@ const emit = defineEmits<{ (e: 'cancel'): void; (e: 'save'): void }>();
   position: relative;
   flex: 1;
   min-height: 46px;
-  border: none;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%);
-  color: var(--color-on-primary);
+  border: 2px solid var(--color-rose-vivid);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-rose-vivid);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   cursor: pointer;
   overflow: hidden;
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 16px rgba(255, 111, 125, 0.3);
+  box-shadow: none;
   transition:
     transform var(--dur-micro) var(--ease-love),
     box-shadow var(--dur-micro) var(--ease-love),
-    background var(--dur-pop) var(--ease-love);
+    background var(--dur-pop) var(--ease-love),
+    color var(--dur-micro) var(--ease-love);
 }
-html:not(.reduce-motion) .lsb-save:hover { box-shadow: 0 8px 20px rgba(255, 111, 125, 0.4); transform: translateY(-1px); }
+html:not(.reduce-motion) .lsb-save:hover:not(:disabled) { background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%); color: #fff; box-shadow: 0 8px 20px rgba(255, 111, 125, 0.4); transform: translateY(-1px); }
 .lsb-save:active { transform: translateY(0) scale(0.99); }
 .lsb-save.busy { cursor: progress; }
 .lsb-save.done { background: linear-gradient(135deg, #43c98a, #2fae74); box-shadow: 0 6px 16px rgba(47, 174, 116, 0.3); }

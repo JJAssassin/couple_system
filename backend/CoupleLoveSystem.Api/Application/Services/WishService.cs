@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CoupleLoveSystem.Api;
+using CoupleLoveSystem.Application.Notifications;
 using CoupleLoveSystem.Core.Dtos;
 using CoupleLoveSystem.Domain.Entities;
 using CoupleLoveSystem.Core.Enums;
@@ -13,10 +14,11 @@ public class WishService
     private readonly IRepository<CoupleWish> _repo;
     private readonly IRepository<CoupleUser> _userRepo;
     private readonly CoupleDbContext _db;
+    private readonly NotificationOrchestrator _notify;
 
-    public WishService(IRepository<CoupleWish> repo, IRepository<CoupleUser> userRepo, CoupleDbContext db)
+    public WishService(IRepository<CoupleWish> repo, IRepository<CoupleUser> userRepo, CoupleDbContext db, NotificationOrchestrator notify)
     {
-        _repo = repo; _userRepo = userRepo; _db = db;
+        _repo = repo; _userRepo = userRepo; _db = db; _notify = notify;
     }
 
     /// <summary>许愿服务：愿望可由一方认领（ClaimUserName），记录认领用户 Users</summary>
@@ -126,6 +128,23 @@ public class WishService
         w.UpdateUserId = currentUserId;
         _repo.Update(w);
         await _repo.SaveChangesAsync(ct);
+
+        // 通知愿望创建者（阶段一 2.1）：仅当完成人不是创建者本人时发。
+        // 「一起许下的愿望被 TA 完成了」是情侣产品里情绪价值最高的时刻之一，
+        // 值得主动推送到锁屏，而不是等对方下次打开 App 才发现。
+        if (w.CreateUserId != currentUserId && w.CreateUserId > 0)
+        {
+            await _notify.DispatchAsync(new NotificationPayload
+            {
+                ReceiverUserId = w.CreateUserId,
+                Title = "TA 完成了你们的愿望",
+                Content = $"「{w.Title}」已经实现啦",
+                Type = MessageType.WishComplete,
+                DeepLink = $"/wish?open={w.Id}",
+                DedupeKey = $"wish-complete:{w.Id}"
+            }, ct: ct);
+        }
+
         return Map(w, await ResolveNameAsync(w.ClaimUserId, ct));
     }
 

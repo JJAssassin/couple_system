@@ -69,4 +69,19 @@ public static class TestDb
 
     /// <summary>构造一个空广播器，供需要 SyncBroadcaster 的服务在测试中使用。</summary>
     public static SyncBroadcaster NoopBroadcaster() => new(new NoopHubContext());
+
+    /// <summary>
+    /// 构造一个「无外部渠道」的编排器（阶段一 2.1）。
+    /// 传入 channels 可注入测试替身；默认不注册任何渠道，
+    /// 因此只走站内消息落库路径 —— 既能验证通知链路，又不会触发真实 APNs/FCM/SMTP。
+    /// </summary>
+    public static CoupleLoveSystem.Application.Notifications.NotificationOrchestrator NoopOrchestrator(
+        CoupleDbContext db,
+        params CoupleLoveSystem.Application.Notifications.INotificationChannel[] channels)
+        => new(
+            db,
+            new CoupleLoveSystem.Application.Notifications.NotificationPreferenceService(db),
+            channels,
+            new FakeCacheService(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CoupleLoveSystem.Application.Notifications.NotificationOrchestrator>.Instance);
 }

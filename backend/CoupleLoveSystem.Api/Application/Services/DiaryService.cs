@@ -1,6 +1,8 @@
 using CoupleLoveSystem.Api;
 using CoupleLoveSystem.Application.Filters;
+using CoupleLoveSystem.Application.Notifications;
 using CoupleLoveSystem.Core.Dtos;
+using CoupleLoveSystem.Core.Enums;
 using CoupleLoveSystem.Domain.Entities;
 using CoupleLoveSystem.Core.Result;
 using CoupleLoveSystem.Domain.Interfaces;
@@ -18,10 +20,11 @@ public class DiaryService
     private readonly IRepository<CoupleDiaryComment> _commentRepo;
     private readonly CoupleDbContext _db;
     private readonly HtmlSanitizerService _html;
+    private readonly NotificationOrchestrator _notify;
 
-    public DiaryService(IRepository<CoupleDiary> diaryRepo, IRepository<CoupleDiaryComment> commentRepo, CoupleDbContext db, HtmlSanitizerService html)
+    public DiaryService(IRepository<CoupleDiary> diaryRepo, IRepository<CoupleDiaryComment> commentRepo, CoupleDbContext db, HtmlSanitizerService html, NotificationOrchestrator notify)
     {
-        _diaryRepo = diaryRepo; _commentRepo = commentRepo; _db = db; _html = html;
+        _diaryRepo = diaryRepo; _commentRepo = commentRepo; _db = db; _html = html; _notify = notify;
     }
 
     public async Task<PagedResult<DiaryDto>> ListAsync(int page, int pageSize, long currentUserId, string? author = null, CancellationToken ct = default)
@@ -108,7 +111,14 @@ public class DiaryService
     public async Task<DiaryCommentDto> AddCommentAsync(DiaryCommentReq req, long currentUserId, CancellationToken ct = default)
     {
         var diary = await _diaryRepo.GetByIdAsync(req.DiaryId, ct) ?? throw new NotFoundException("日记不存在");
-        // 校验可见性：私密日记仅作者本人可见
+
+        // 写路径权限校验（安全修复）：私密日记（PrivateSelf）仅作者本人可评论。
+        // 此前这里只有一句「校验可见性」的注释而**没有任何校验代码** ——
+        // 读路径（GetByIdAsync / ListCommentsAsync）都已正确返回 403，唯独写路径漏了，
+        // 导致对方可以往你的私密日记里塞评论并触发通知骚扰你（虽然仍读不到内容）。
+        if (diary.PermissionType == PermissionType.PrivateSelf && diary.CreateUserId != currentUserId)
+            throw new ForbiddenException("无权评论该私密内容");
+
         var c = new CoupleDiaryComment
         {
             DiaryId = req.DiaryId,
@@ -119,6 +129,25 @@ public class DiaryService
         };
         await _commentRepo.AddAsync(c, ct);
         await _commentRepo.SaveChangesAsync(ct);
+
+        // 通知日记作者（阶段一 2.1）：仅当评论人不是作者本人时发。
+        // 隐私红线：私密日记（PermissionType=2 仅自己）不得在通知里暴露标题，
+        // 因为通知会出现在锁屏/邮件里，而对方可能就在旁边。
+        if (diary.CreateUserId != currentUserId && diary.CreateUserId > 0)
+        {
+            var isPrivate = diary.PermissionType == PermissionType.PrivateSelf;
+            await _notify.DispatchAsync(new NotificationPayload
+            {
+                ReceiverUserId = diary.CreateUserId,
+                Title = "TA 评论了你的日记",
+                Content = isPrivate ? "有一条新评论，快去看看吧" : $"「{diary.Title}」收到了一条新评论",
+                Type = MessageType.DiaryInteract,
+                DeepLink = $"/diary?open={diary.Id}",
+                // 幂等键含评论 Id：同一条评论在重试/多实例下只打扰作者一次
+                DedupeKey = $"diary-comment:{c.Id}"
+            }, ct: ct);
+        }
+
         return MapComment(c);
     }
 

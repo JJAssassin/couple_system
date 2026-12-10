@@ -207,9 +207,214 @@ public class FootprintReq
     public string? Description { get; set; }
 }
 
+// ---------- 地点足迹（2.3） ----------
+public class PlaceVisitDto
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Emoji { get; set; }
+    public string? PlaceName { get; set; }
+    public string? City { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public double? AccuracyM { get; set; }
+    public LocationPrecision Precision { get; set; }
+    public DateTime VisitedAt { get; set; }
+    public string? Note { get; set; }
+    public long CreateUserId { get; set; }
+    public DateTime CreateTime { get; set; }
+}
+
+public class PlaceVisitReq
+{
+    [Required(ErrorMessage = "足迹标题不能为空")]
+    [StringLength(FieldLimits.ShortName, ErrorMessage = "标题过长")]
+    public string Title { get; set; } = string.Empty;
+
+    [StringLength(8, ErrorMessage = "图标过长")]
+    public string? Emoji { get; set; }
+
+    [StringLength(FieldLimits.ShortText, ErrorMessage = "地点名过长")]
+    public string? PlaceName { get; set; }
+
+    [StringLength(FieldLimits.ShortName, ErrorMessage = "城市名过长")]
+    public string? City { get; set; }
+
+    [Range(-90, 90, ErrorMessage = "纬度不合法")]
+    public double? Latitude { get; set; }
+
+    [Range(-180, 180, ErrorMessage = "经度不合法")]
+    public double? Longitude { get; set; }
+
+    [Range(0, 100000, ErrorMessage = "定位精度不合法")]
+    public double? AccuracyM { get; set; }
+
+    public LocationPrecision Precision { get; set; } = LocationPrecision.City;
+
+    public DateTime? VisitedAt { get; set; }
+
+    [StringLength(FieldLimits.LongText, ErrorMessage = "备注过长")]
+    public string? Note { get; set; }
+}
+
+public class PlaceVisitStatsDto
+{
+    public int Total { get; set; }
+    public int Cities { get; set; }
+    public double DistanceKm { get; set; }
+    public DateTime? FirstVisitedAt { get; set; }
+    public int WithCoordinates { get; set; }
+}
+
 // ---------- 每日一句温情语录 ----------
 public class DailyQuoteDto
 {
     public string Content { get; set; } = string.Empty;
     public string? Author { get; set; }
+}
+
+// ---------- 阶段二 3.2 实时协作 ----------
+public class CollabSnapshotDto
+{
+    /// <summary>乐观锁版本：取 UpdateTime（无则 CreateTime）的 ISO8601 串。</summary>
+    public string Version { get; set; } = string.Empty;
+    /// <summary>仅包含该模块白名单字段；私密内容在服务端即被拒绝，不会出现在快照里。</summary>
+    public Dictionary<string, object?> Fields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public class CollabUpdateReq
+{
+    public string Version { get; set; } = string.Empty;
+    public Dictionary<string, System.Text.Json.JsonElement> Fields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+// ---------- 阶段二 3.3 会话级位置共享 ----------
+public class LocationShareDto
+{
+    public long OwnerUserId { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public LocationPrecision Precision { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public string? Label { get; set; }
+    public bool IsHeadingHome { get; set; }
+}
+
+public class LocationShareReq
+{
+    [Range(1, 120, ErrorMessage = "共享时长需在 1-120 分钟之间")]
+    public int Minutes { get; set; } = 15;
+
+    [Range(-90, 90, ErrorMessage = "纬度不合法")]
+    public double? Latitude { get; set; }
+
+    [Range(-180, 180, ErrorMessage = "经度不合法")]
+    public double? Longitude { get; set; }
+
+    public LocationPrecision Precision { get; set; } = LocationPrecision.City;
+
+    [StringLength(FieldLimits.ShortText, ErrorMessage = "地点描述过长")]
+    public string? Label { get; set; }
+
+    /// <summary>「一起回家」状态：只表示方向意图，不是持续轨迹。</summary>
+    public bool IsHeadingHome { get; set; }
+}
+
+public class GeofenceEventReq
+{
+    [Required(ErrorMessage = "事件类型不能为空")]
+    [StringLength(20, ErrorMessage = "事件类型过长")]
+    public string Kind { get; set; } = "arrive";
+
+    [StringLength(FieldLimits.ShortText, ErrorMessage = "地点名过长")]
+    public string? PlaceName { get; set; }
+}
+
+// ---------- 阶段三 4.1 回忆自动生成 ----------
+public class MemoryStoryDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Narrative { get; set; } = string.Empty;
+    /// <summary>是否使用了 LLM；false 表示由真实记录确定性生成（无幻觉风险）。</summary>
+    public bool UsedAi { get; set; }
+    public int SourceCount { get; set; }
+    public List<string> Sources { get; set; } = new();
+    /// <summary>根据历史活跃时段给出的建议推送小时（0-23）；样本不足回退 20。</summary>
+    public int SuggestedSendHour { get; set; } = 20;
+}
+
+// ---------- 阶段三 4.2 矛盾沟通辅助 ----------
+public class ConflictAssistDto
+{
+    public long ConflictId { get; set; }
+    /// <summary>命中高危信号：为真时 Suggestion 只给求助引导，不给任何沟通建议。</summary>
+    public bool CrisisDetected { get; set; }
+    public string Suggestion { get; set; } = string.Empty;
+    public string? RuleDraft { get; set; }
+    public bool UsedAi { get; set; }
+    /// <summary>草稿必须人工确认；AI 永不自动写入 RuleConclusion。</summary>
+    public bool NeedsHumanConfirmation { get; set; }
+}
+
+public class ConflictMonthDto
+{
+    public string Label { get; set; } = string.Empty;
+    public int Count { get; set; }
+}
+
+public class ConflictPatternDto
+{
+    public int Total { get; set; }
+    public int Resolved { get; set; }
+    public double AverageReconcileHours { get; set; }
+    public List<ConflictMonthDto> Monthly { get; set; } = new();
+    public List<string> TopTriggers { get; set; } = new();
+}
+
+public class AcceptRuleDraftReq
+{
+    public string Draft { get; set; } = string.Empty;
+}
+
+// ---------- 阶段三 4.3 关系健康度（只给趋势，不给分数） ----------
+public class HealthMonthDto
+{
+    public string Label { get; set; } = string.Empty;
+    public int Interactions { get; set; }
+    public int DiaryCount { get; set; }
+    public int BoardCount { get; set; }
+    public int PlaceCount { get; set; }
+    public double AverageMood { get; set; }
+    public int WishCompleted { get; set; }
+    public int TodoCompleted { get; set; }
+    public bool IsTwoWay { get; set; }
+}
+
+public class RelationshipHealthDto
+{
+    public List<HealthMonthDto> Months { get; set; } = new();
+    public List<ChartPointDto> MoodCurve { get; set; } = new();
+    public string TrendText { get; set; } = string.Empty;
+    public List<string> Highlights { get; set; } = new();
+    public int TotalInteractions { get; set; }
+    public int TwoWayMonths { get; set; }
+}
+
+public class HealthReportDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public List<string> Highlights { get; set; } = new();
+}
+
+// ---------- 阶段三 4.4 语义搜索 ----------
+public class SearchHitDto
+{
+    public long Id { get; set; }
+    public string Module { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Snippet { get; set; } = string.Empty;
+    public double Score { get; set; }
+    public DateTime OccurredAt { get; set; }
 }

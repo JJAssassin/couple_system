@@ -23,7 +23,8 @@ public class WishServiceTests
         return new WishService(
             new EfRepository<CoupleWish>(db),
             new EfRepository<CoupleUser>(db),
-            db);
+            db,
+            TestDb.NoopOrchestrator(db));
     }
 
     private static async Task SeedUser(CoupleDbContext db, long id, string nick)

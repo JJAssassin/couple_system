@@ -18,16 +18,17 @@ defineProps<{ modelValue: boolean }>();
   position: relative; display: block; width: 22px; height: 18px; color: currentColor;
 }
 .fx-burger__bar {
-  position: absolute; left: 0; right: 0; height: 2px; border-radius: 2px;
+  position: absolute; left: 0; right: 0; top: 8px; height: 2px; border-radius: 2px;
   background: currentColor;
   transition: transform var(--fx-dur-pop, 320ms) var(--fx-ease-back, ease),
-              opacity var(--fx-dur-micro, 140ms) ease, top var(--fx-dur-pop, 320ms) var(--fx-ease-back, ease);
+              opacity var(--fx-dur-micro, 140ms) ease;
 }
-.fx-burger__bar:nth-child(1) { top: 0; }
-.fx-burger__bar:nth-child(2) { top: 8px; }
-.fx-burger__bar:nth-child(3) { top: 16px; }
-.fx-burger.active .fx-burger__bar:nth-child(1) { top: 8px; transform: rotate(45deg); }
+/* 三道杠统一锚在中线，用 translateY 分位（位移走合成属性；与旧的 top:0/8/16 逐帧等价） */
+.fx-burger__bar:nth-child(1) { transform: translateY(-8px); }
+.fx-burger__bar:nth-child(2) { transform: translateY(0); }
+.fx-burger__bar:nth-child(3) { transform: translateY(8px); }
+.fx-burger.active .fx-burger__bar:nth-child(1) { transform: translateY(0) rotate(45deg); }
 .fx-burger.active .fx-burger__bar:nth-child(2) { opacity: 0; }
-.fx-burger.active .fx-burger__bar:nth-child(3) { top: 8px; transform: rotate(-45deg); }
+.fx-burger.active .fx-burger__bar:nth-child(3) { transform: translateY(0) rotate(-45deg); }
 html.reduce-motion .fx-burger__bar { transition: none; }
 </style>

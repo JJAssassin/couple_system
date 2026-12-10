@@ -2,11 +2,7 @@
   <PullRefresh @refresh="onRefresh">
     <div class="board-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_board" :size="28" class="brand-icon" alt="留言板" />
-      <h1 class="ind-label">BOARD · 留言板</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_board" label="BOARD · 留言板" alt="留言板" status="已同步" class="block" />
     <p class="lead">公开墙 + 私密信箱，把想说的话都留下来</p>
 
     <!-- 统计瓷砖 -->
@@ -55,9 +51,11 @@
         </div>
         <div class="composer-actions">
           <ImageField v-model="draftImage" />
-          <n-button type="primary" round class="uvi-shine" :disabled="!draft.trim()" :loading="sending" v-click-burst @click="send">
-            {{ activeTab === 'public' ? '贴上墙' : '发送私信' }}
-          </n-button>
+          <TypewriterButton
+            :label="sending ? '发送中…' : (activeTab === 'public' ? '贴上墙' : '发送私信')"
+            :disabled="!draft.trim() || sending"
+            @click="send"
+          />
         </div>
       </div>
     </div>
@@ -188,15 +186,17 @@ import { useStaggerEnter } from '@/composables/useAnimation';
 import { useRealtime, overlaySyncMap } from '@/composables/useRealtime';
 import { useSyncSettle } from '@/composables/useSyncSettle';
 import { useOptimistic } from '@/composables/useOptimistic';
+import { useOfflineSyncRefresh } from '@/composables/useOfflineSyncRefresh';
 import { useAuthStore } from '@/store/authStore';
 import { assetUrl } from '@/config/server';
 import { usePartnerStore } from '@/store/partnerStore';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import IndStatCard from '@/components/industrial/IndStatCard.vue';
 import ImageField from '@/components/Common/ImageField.vue';
+import TypewriterButton from '@/components/Common/TypewriterButton.vue';
 import IpIcon from '@/components/Common/IpIcon.vue';
 import { feedback } from '@/utils/feedback';
 import PullRefresh from '@/components/Common/PullRefresh.vue';
@@ -453,6 +453,7 @@ async function load() {
     messages.value = p.items;
   } finally { loading.value = false; }
 }
+useOfflineSyncRefresh('board', load);
 
 /** 下拉刷新：done 由 PullRefresh 传入，必须调用以收起指示器 */
 async function onRefresh(done?: () => void) {
@@ -489,28 +490,18 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.board-page { max-width: 880px; margin: 0 auto; }
+/* 品牌条外边距复原：历史值（旧代码里视图内 .brand 声明晚于 .block，margin-bottom 8px 胜出） */
+.brand.block { margin-top: 24px; margin-bottom: 8px; }
+.board-page { max-width: var(--container-read); margin: 0 auto; }
 .block { margin: 24px 0; }
 
 /* 品牌条 */
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500; color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+
 .board-rel { color: var(--color-rose); opacity: 0.85; }
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
-.lead { margin: 0 0 16px; font-size: 13px; color: var(--color-ink-3); }
+.lead { margin: 0 0 16px; font-size: var(--text-sm); color: var(--color-ink-3); }
 
 /* 统计瓷砖 */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
 .tabs { margin-bottom: 16px; }
 
@@ -533,23 +524,32 @@ onUnmounted(() => {
   60%  { box-shadow: 0 0 0 4px var(--c), 0 0 22px 7px color-mix(in srgb, var(--c) 60%, transparent); }
   100% { box-shadow: 0 0 0 3px var(--c), 0 0 14px 3px color-mix(in srgb, var(--c) 45%, transparent); }
 }
-.swatch.none { background: var(--color-surface-2); color: var(--color-ink-3); font-size: 11px; display: grid; place-items: center; }
+.swatch.none { background: var(--color-surface-2); color: var(--color-ink-3); font-size: var(--text-2xs); display: grid; place-items: center; }
 
 .wall { display: flex; flex-direction: column; gap: 12px; }
 .msg {
-  padding: 16px 16px; border-left: 4px solid var(--color-rose-soft);
-  transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love);
+  padding: 16px 16px;
+  transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love); overflow: hidden;
 }
-.msg.mine { border-left-color: var(--color-cocoa); }
+/* 票根：左右半圆缺口 */
+.msg::before, .msg::after {
+  content: ""; position: absolute; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--color-rose-soft); z-index: 2;
+}
+.msg::before { left: -8px; }
+.msg::after { right: -8px; }
+/* 语义升级：不再用左边色条区分归属，mine 改为浅可可底色（finesse side-stripe 审计） */
+.msg.mine { background: color-mix(in srgb, var(--color-cocoa) 6%, var(--color-surface)); }
 .msg.pinned { background: color-mix(in srgb, var(--color-rose-soft) 40%, var(--color-surface)); }
 html:not(.reduce-motion) .msg:hover { transform: translateY(-3px); box-shadow: var(--elev-3); }
 .msg.pop { animation: msgPop 0.3s var(--ease-love); }
 @keyframes msgPop { 0% { opacity: 1; } 50% { opacity: 0.25; } 100% { opacity: 1; } }
 .msg-top { display: flex; align-items: center; gap: 8px; }
-.pin-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--color-rose-text); background: var(--color-rose-soft); padding: 2px 8px; border-radius: 999px; }
-.mine-tag { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; color: var(--color-on-primary); background: var(--color-cocoa); padding: 2px 7px; border-radius: 999px; }
-.author { font-weight: 600; color: var(--color-ink); font-size: 13px; }
-.time { margin-left: auto; font-size: 11px; font-family: var(--font-mono); }
+.pin-tag { display: inline-flex; align-items: center; gap: 3px; font-size: var(--text-2xs); color: var(--color-rose-text); background: var(--color-rose-soft); padding: 2px 8px; border-radius: 999px; }
+.mine-tag { display: inline-flex; align-items: center; font-size: var(--text-2xs); font-weight: 700; color: var(--color-on-primary); background: var(--color-cocoa); padding: 2px 7px; border-radius: 999px; }
+.author { font-weight: 600; color: var(--color-ink); font-size: var(--text-sm); }
+.time { margin-left: auto; font-size: var(--text-2xs); font-family: var(--font-mono); }
 .msg-body { margin: 8px 0 0; white-space: pre-wrap; line-height: 1.6; color: var(--color-ink); }
 .msg-img { width: 100%; border-radius: 12px; object-fit: cover; max-height: 260px; margin-top: 8px; }
 
@@ -558,8 +558,8 @@ html:not(.reduce-motion) .msg:hover { transform: translateY(-3px); box-shadow: v
 .reaction-pill {
   display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
   border: 1px solid var(--color-border); padding: 3px 8px 3px 6px; border-radius: 999px;
-  font-size: 12px; background: var(--color-surface-2); color: var(--color-ink-2);
-  transition: all var(--dur-micro) var(--ease-love);
+  font-size: var(--text-xs); background: var(--color-surface-2); color: var(--color-ink-2);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .reaction-pill:hover { border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
 .reaction-pill.mine { background: var(--color-rose-soft); border-color: var(--color-rose-text); color: var(--color-rose-text); }
@@ -580,9 +580,9 @@ html.reduce-motion .reaction-pill.bump { animation: none; }
 .msg-btn {
   display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
   border: 1px solid var(--color-border); padding: 6px 12px; border-radius: var(--radius-md);
-  font-size: 13px; background: var(--color-surface-2); color: var(--color-ink-2);
+  font-size: var(--text-sm); background: var(--color-surface-2); color: var(--color-ink-2);
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .msg-btn:active { transform: scale(0.98); }
 .msg-btn:hover { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
@@ -605,10 +605,10 @@ html:not(.reduce-motion) .reaction-opt:hover { transform: scale(1.18); backgroun
 .reaction-opt.active { background: var(--color-rose-soft); }
 
 .edit-color-block { display: flex; flex-direction: column; gap: 8px; }
-.edit-color-label { font-size: 13px; font-weight: 500; color: var(--color-ink-2); padding-left: 2px; }
+.edit-color-label { font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); padding-left: 2px; }
 
 @media (max-width: 767px) {
   .composer-bar { flex-direction: column; align-items: stretch; }
-  .stats { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

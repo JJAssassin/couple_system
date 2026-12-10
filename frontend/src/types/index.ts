@@ -521,6 +521,43 @@ export interface FootprintReq {
   description?: string | null;
 }
 
+// ---------- 地点足迹（2.3） ----------
+export type LocationPrecision = 'Exact' | 'City' | 'Coarse';
+export interface PlaceVisitDto {
+  id: number;
+  title: string;
+  emoji?: string | null;
+  placeName?: string | null;
+  city?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyM?: number | null;
+  precision: LocationPrecision;
+  visitedAt: string;
+  note?: string | null;
+  createUserId: number;
+  createTime: string;
+}
+export interface PlaceVisitReq {
+  title: string;
+  emoji?: string | null;
+  placeName?: string | null;
+  city?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyM?: number | null;
+  precision?: LocationPrecision;
+  visitedAt?: string;
+  note?: string | null;
+}
+export interface PlaceVisitStatsDto {
+  total: number;
+  cities: number;
+  distanceKm: number;
+  firstVisitedAt?: string | null;
+  withCoordinates: number;
+}
+
 // ---------- 每日一句温情语录 ----------
 export interface DailyQuoteDto {
   content: string;

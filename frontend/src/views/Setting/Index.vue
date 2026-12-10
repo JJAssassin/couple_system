@@ -2,11 +2,7 @@
   <IndSkeleton v-if="loading" variant="text" :rows="4" />
   <div v-else class="set-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand">
-      <IpIcon name="module_setting" :size="28" class="brand-icon" alt="设置" />
-      <h1 class="ind-label">SETTING · 设置</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_setting" label="SETTING · 设置" alt="设置" status="已同步" compact />
 
     <!-- 帐号 -->
     <section class="block love-card">
@@ -27,6 +23,9 @@
         <NButton type="primary" :loading="saving" v-press-bounce @click="saveProfile">保存修改</NButton>
       </NForm>
     </section>
+
+    <!-- 通知设置（阶段一 2.1：推送 / 邮件 / 免打扰 / 按类型） -->
+    <NotificationSettings />
 
     <!-- 服务器地址（APK / 远程部署） -->
     <section class="block love-card">
@@ -223,10 +222,10 @@ import { feedback } from '@/utils/feedback';
 import ImageField from '@/components/Common/ImageField.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import { FinesseSwitch } from '@/interactions';
 import LoveToggle from '@/components/Common/LoveToggle.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import NotificationSettings from '@/components/Setting/NotificationSettings.vue';
 import { maxLenRule } from '@/utils/formRules';
 import { getServerBase, setServerBase } from '@/config/server';
 import type { FormItemRule } from 'naive-ui';
@@ -547,22 +546,10 @@ async function doCommit() {
 </script>
 
 <style scoped>
-.set-page { max-width: 720px; margin: 0 auto; padding-top: 4px; }
+.set-page { max-width: var(--container-narrow); margin: 0 auto; padding-top: 4px; }
 
 /* 品牌条 */
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 16px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500; color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.brand { --brand-mb: 16px; }
 
 .block { margin-bottom: 16px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; }
@@ -570,16 +557,16 @@ async function doCommit() {
 .set-row-top { align-items: flex-start; }
 .theme-seg { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .theme-seg button {
-  padding: 7px 16px; border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 600;
+  padding: 7px 16px; border-radius: var(--radius-md); cursor: pointer; font-size: var(--text-sm); font-weight: 600;
   border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-ink-2);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .theme-seg button.on {
   background: var(--color-rose); color: var(--color-on-primary); border-color: var(--color-rose);
   box-shadow: 0 4px 14px -4px rgba(255, 111, 125, 0.5);
 }
 .theme-seg button:not(.on):hover { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
-.theme-hint { font-size: 12px; color: var(--color-ink-3); margin: -4px 0 8px; text-align: right; }
+.theme-hint { font-size: var(--text-xs); color: var(--color-ink-3); margin: -4px 0 8px; text-align: right; }
 .swatches { display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .sw {
   width: 26px; height: 26px; border-radius: 999px; cursor: pointer; padding: 0;
@@ -590,13 +577,12 @@ html:not(.reduce-motion) .sw:hover { transform: scale(1.12); }
 .sw.on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-rose); }
 .native-date {
   padding: 8px 10px; border-radius: var(--radius-md); border: 1px solid var(--color-border);
-  background: var(--color-surface); color: var(--color-ink); font-size: 14px; width: 100%;
+  background: var(--color-surface); color: var(--color-ink); font-size: var(--text-base); width: 100%;
 }
-.lock-note { color: var(--color-ink-3); font-size: 12px; margin: 6px 0 0; line-height: 1.5; }
+.lock-note { color: var(--color-ink-3); font-size: var(--text-xs); margin: 6px 0 0; line-height: 1.5; }
 
 /* 绑定块（关系核心，视觉重点） */
 .bind-block {
-  border-left: 3px solid var(--color-rose);
   background: var(--color-rose-soft);
 }
 .bind-card {
@@ -611,15 +597,15 @@ html:not(.reduce-motion) .sw:hover { transform: scale(1.12); }
   background: var(--color-accent); color: var(--color-on-primary); font-size: 20px; font-weight: 700;
 }
 .bind-meta { flex: 1; }
-.bind-name { font-size: 15px; }
-.bind-sub { font-size: 12px; color: var(--color-ink-3); margin-top: 2px; }
+.bind-name { font-size: var(--text-md); }
+.bind-sub { font-size: var(--text-xs); color: var(--color-ink-3); margin-top: 2px; }
 
 .bind-unbound { padding-top: 6px; }
 .bind-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 .bind-tabs button {
   flex: 1; padding: 10px; border-radius: var(--radius-md); cursor: pointer;
   border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-ink);
-  font-size: 14px; transition: all .2s;
+  font-size: var(--text-base); transition: background-color .2s, border-color .2s, color .2s;
 }
 .bind-tabs button.on { background: var(--color-accent); color: var(--color-on-primary); border-color: var(--color-accent); }
 
@@ -628,7 +614,7 @@ html:not(.reduce-motion) .sw:hover { transform: scale(1.12); }
   padding: 16px; border-radius: var(--radius-lg); color: var(--color-rose-text);
   background: var(--color-surface-2); border: 1px dashed var(--color-border);
 }
-.invite-tip { font-size: 12px; color: var(--color-ink-3); text-align: center; margin: 10px 0; }
+.invite-tip { font-size: var(--text-xs); color: var(--color-ink-3); text-align: center; margin: 10px 0; }
 .invite-actions { display: flex; gap: 10px; justify-content: center; }
 
 .join-box { display: flex; gap: 10px; }
@@ -638,9 +624,9 @@ html:not(.reduce-motion) .sw:hover { transform: scale(1.12); }
 .svr-save { margin-top: 10px; }
 
 @media (max-width: 767px) {
-  .brand { padding: 10px 16px; margin-bottom: 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  
+  
+  
   .block { margin-bottom: 16px; }
   .set-row { flex-wrap: wrap; gap: 8px; }
   .theme-seg, .swatches { justify-content: flex-start; }

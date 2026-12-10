@@ -13,6 +13,8 @@ public interface IConnectionIdentityStore
     (long userId, string? coupleId)? TryGet(string connectionId);
     /// <summary>各情侣当前在线连接数快照（仅含已握手绑定的连接）。</summary>
     IReadOnlyDictionary<string, int> OnlineSnapshot();
+    /// <summary>指定用户在指定情侣空间是否仍有在线连接（多端登录时用于避免互相顶掉状态）。</summary>
+    bool OnlineSnapshotForUser(string? coupleId, long userId);
 }
 
 public sealed class ConnectionIdentityStore : IConnectionIdentityStore
@@ -39,5 +41,11 @@ public sealed class ConnectionIdentityStore : IConnectionIdentityStore
             d[cid] = n + 1;
         }
         return d;
+    }
+
+    public bool OnlineSnapshotForUser(string? coupleId, long userId)
+    {
+        var cid = coupleId ?? "anon";
+        return _map.Values.Any(v => v.userId == userId && (v.coupleId ?? "anon") == cid);
     }
 }

@@ -84,4 +84,79 @@ describe('request 拦截器', () => {
     expect(calls).toBe(2);
     await p;
   });
+
+  it('冷启动时会话就绪与 401 重试共享同一次刷新（修前会打两次）', async () => {
+    // 真实场景：刷新/冷启动时内存令牌为空，两条路径几乎同时开始恢复会话——
+    //   路径 1：AppRoot / 路由守卫调用 ensureSession()
+    //   路径 2：页面组件的请求撞 401，走请求层的刷新分支
+    // 修前两者各自持锁（store 的 restoreSession vs request.ts 的 refreshing），
+    // 会各打一次 /auth/refresh，白耗后端「1 分钟 5 次」配额——配额被打满会让
+    // 正常刷新页面也 429，进而被误判为未登录。
+    let posts = 0;
+    // 用手动闸门控制续期完成时机，精确复现真实时序：
+    // 组件请求先发出（此时内存令牌为空，未带 Authorization）→ 续期随后才完成。
+    // 若像 Promise.all 那样让续期先完成，请求会带上令牌，就测不到这个竞态了。
+    let releaseRefresh!: (v: unknown) => void;
+    const refreshGate = new Promise((r) => { releaseRefresh = r; });
+    const postSpy = vi.spyOn(axios, 'post').mockImplementation(async () => {
+      posts++;
+      return refreshGate as never;
+    });
+
+    // 组件请求在令牌就位前发出 → 401
+    api.defaults.adapter = ((config: any) => Promise.reject(new AxiosError(
+      'Unauthorized', 'ERR_BAD_REQUEST', config, {},
+      {
+        data: { success: false, msg: 'unauthorized' },
+        status: 401, statusText: 'Unauthorized', headers: {}, config,
+      } as any,
+    ))) as any;
+
+    const auth = useAuthStore();
+    const ready = auth.ensureSession();                 // 路径 1：守卫 / AppRoot 启动续期
+    const call = api.get('/some/data').catch(() => {}); // 路径 2：请求先发出（无令牌）
+    await new Promise((r) => setTimeout(r, 20));        // 先让 401 到达错误拦截器
+    releaseRefresh({
+      data: {
+        code: 200, success: true, msg: 'ok',
+        data: { accessToken: 'fresh-token', userProfile: { id: 1, userName: 'u' } },
+      },
+    });
+
+    await Promise.all([ready, call]);
+
+    expect(posts).toBe(1); // 修前 = 2（两条路径各自刷新一次）
+    expect(auth.accessToken).toBe('fresh-token');
+    postSpy.mockRestore();
+  });
+
+  it('401 刷新失败：错误文案中文化，且并发 401 只提示/登出一次', async () => {
+    const auth = useAuthStore();
+    auth.setAccessToken('expired-token');
+    const errSpy = vi.spyOn(useNotifyStore(), 'error');
+    const logoutSpy = vi.spyOn(auth, 'logout');
+    vi.spyOn(axios, 'post').mockRejectedValueOnce(
+      Object.assign(new Error('unauthorized'), { response: { status: 401 } }),
+    );
+    api.defaults.adapter = ((config: any) => Promise.reject(new AxiosError(
+      'Request failed with status code 401', 'ERR_BAD_REQUEST', config, {},
+      {
+        data: { success: false }, status: 401, statusText: 'Unauthorized', headers: {}, config,
+      } as any,
+    ))) as any;
+
+    // 两个并发请求共享同一次刷新；刷新失败后两路都会走到 401 兜底分支
+    const results = await Promise.all([
+      api.get('/a').catch((e) => e),
+      api.get('/b').catch((e) => e),
+    ]);
+
+    expect(results).toHaveLength(2);
+    for (const r of results) {
+      expect((r as Error).message).toBe('登录已过期，请重新登录');
+    }
+    expect(errSpy).toHaveBeenCalledWith('登录已过期，请重新登录');
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+  });
 });

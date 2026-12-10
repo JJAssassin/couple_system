@@ -1,5 +1,5 @@
 <template>
-  <component :is="as" class="ind-card-shell">
+  <component :is="as" class="ind-card-shell glass-panel">
     <header v-if="title || $slots.header" class="ind-card-head">
       <IndLed v-if="led" :size="9" />
       <span class="ind-label">{{ title }}</span>
@@ -15,22 +15,20 @@ withDefaults(defineProps<{ as?: string; title?: string; led?: boolean }>(), {
 });
 </script>
 <style scoped>
+/* 2026-12 与全局 .love-card 对齐：padding 16→18 贴合新字号阶梯，
+   hover 位移 -3px → -2px、投影改走 --elev-3 令牌（原来自带一套 44px 模糊的硬编码阴影，
+   与 .love-card 的景深体系不一致，同一屏里两种卡片浮起高度不同 = 层次混乱）。 */
 .ind-card-shell {
-  position: relative; background: var(--color-surface); border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg); padding: 16px;
-  box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love);
+  position: relative;
+  border-radius: var(--radius-lg); padding: 18px;
+  transition: transform var(--dur-pop) var(--spring-smooth), box-shadow var(--dur-pop) var(--spring-smooth), border-color var(--dur-pop) var(--spring-smooth);
 }
-/* 顶部内高光：与 .love-card 统一的玻璃质感语言 */
-.ind-card-shell::before {
-  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
-  pointer-events: none;
-}
+
 html:not(.reduce-motion) .ind-card-shell:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 4px 12px rgba(31, 41, 55, 0.06), 0 18px 44px -12px rgba(122, 100, 98, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  border-color: var(--color-rose-soft);
+  transform: translateY(-2px);
+  box-shadow: var(--elev-3), inset 0 1px 0 var(--glass-hi);
+  border-color: color-mix(in srgb, var(--module-accent, var(--color-rose)) 32%, transparent);
 }
-.ind-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.ind-card-shell:active { transform: scale(0.985); }
+.ind-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 </style>

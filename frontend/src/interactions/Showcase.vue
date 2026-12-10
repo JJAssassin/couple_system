@@ -165,7 +165,7 @@ function noop() {}
 .demo-btn {
   align-self: flex-start; font-family: var(--font-sans); font-weight: 600; font-size: 14px;
   padding: 10px 16px; border-radius: var(--radius-md); cursor: pointer; border: 1px solid var(--color-border);
-  background: var(--color-surface); color: var(--color-ink); transition: all var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease);
+  background: var(--color-surface); color: var(--color-ink); transition: background-color var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease), border-color var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease), color var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease), transform var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease), box-shadow var(--fx-dur-micro, 140ms) var(--fx-ease-soft, ease);
 }
 .demo-btn.rose { background: var(--color-rose); color: var(--color-on-primary); border-color: var(--color-rose); }
 .demo-btn.ghost { display: inline-flex; align-items: center; gap: 8px; }

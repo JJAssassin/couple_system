@@ -1,7 +1,7 @@
 <template>
   <teleport to="body">
     <transition name="poster-fade">
-      <div v-if="visible" ref="maskEl" v-bind="dialogAttrs" class="poster-mask" @click.self="visible = false">
+      <div v-if="visible" ref="maskEl" v-bind="dialogAttrs" class="poster-mask" :style="posterVars" @click.self="visible = false">
         <div class="poster-wrap">
           <canvas ref="cv" width="1080" height="1440" class="poster-canvas" />
           <div class="poster-actions">
@@ -21,6 +21,7 @@ import { ref, watch, nextTick } from 'vue';
 import { useDialogA11y } from '@/composables/useDialogA11y';
 import type { AnniversaryDto } from '@/types';
 import { usePartnerStore } from '@/store/partnerStore';
+import { posterVars, POSTER } from '@/assets/style/posterPalette';
 
 const props = defineProps<{ anniversary: AnniversaryDto | null }>();
 const visible = ref(false);
@@ -40,9 +41,10 @@ const { dialogAttrs } = useDialogA11y({
 });
 const partner = usePartnerStore();
 
+// 色值统一来自海报色板（assets/style/posterPalette.ts），不再各自硬编码
 const PALETTE = {
-  bg0: '#fff5f6', bg1: '#ffe3e8', rose: '#ff6f7d', roseDeep: '#D88593',
-  ink: '#5d3a3f', ink2: '#9a6b72', surface: 'rgba(255,255,255,0.78)',
+  bg0: POSTER.paper, bg1: POSTER.roseSoft, rose: POSTER.rose, roseDeep: POSTER.roseDeep,
+  ink: POSTER.ink, ink2: POSTER.ink3, surface: 'rgba(255,255,255,0.78)',
   border: 'rgba(255,111,125,0.25)',
 };
 
@@ -184,7 +186,7 @@ async function share() {
 <style scoped>
 .poster-mask {
   position: fixed; inset: 0; z-index: 1400;
-  background: rgba(60, 30, 35, 0.55);
+  background: var(--po-scrim);
   display: flex; align-items: center; justify-content: center;
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
@@ -199,6 +201,6 @@ async function share() {
 .poster-tip { margin-top: 10px; font-size: 12px; color: rgba(255, 255, 255, 0.85); }
 .poster-fade-enter-active, .poster-fade-leave-active { transition: opacity 0.25s var(--ease-love); }
 .poster-fade-enter-from, .poster-fade-leave-to { opacity: 0; }
-:global(.reduce-motion) .poster-fade-enter-active,
-:global(.reduce-motion) .poster-fade-leave-active { transition: none; }
+:global(.reduce-motion .poster-fade-enter-active),
+:global(.reduce-motion .poster-fade-leave-active) { transition: none; }
 </style>

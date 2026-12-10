@@ -18,9 +18,7 @@
           </div>
 
           <div class="upd-actions">
-            <button class="upd-btn primary" :disabled="downloading" @click="go">
-              {{ btnLabel }}
-            </button>
+            <NeumorphGlowButton :disabled="downloading" @click="go">{{ btnLabel }}</NeumorphGlowButton>
             <button class="upd-btn" :disabled="downloading" @click="later">稍后</button>
           </div>
         </div>
@@ -32,6 +30,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useDialogA11y } from '@/composables/useDialogA11y';
+import NeumorphGlowButton from '@/components/Common/NeumorphGlowButton.vue';
 import { getUpdateManifestUrl, getServerBase } from '@/config/server';
 
 interface UpdateManifest {
@@ -251,10 +250,9 @@ function later() {
   padding: 10px 24px; border-radius: 999px; border: 1px solid var(--color-border);
   background: var(--color-surface); color: var(--color-ink-2); font-size: 14px; cursor: pointer;
 }
-.upd-btn.primary { background: var(--color-rose); border-color: var(--color-rose); color: var(--color-on-primary); font-weight: 600; }
 .upd-btn:disabled { opacity: 0.5; cursor: default; }
 .upd-fade-enter-active, .upd-fade-leave-active { transition: opacity 0.25s var(--ease-love); }
 .upd-fade-enter-from, .upd-fade-leave-to { opacity: 0; }
-:global(.reduce-motion) .upd-fade-enter-active,
-:global(.reduce-motion) .upd-fade-leave-active { transition: none; }
+:global(.reduce-motion .upd-fade-enter-active),
+:global(.reduce-motion .upd-fade-leave-active) { transition: none; }
 </style>

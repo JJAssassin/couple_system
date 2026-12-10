@@ -1,11 +1,7 @@
 <template>
   <div class="todo-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_todo" :size="28" class="brand-icon" alt="待办清单" />
-      <h1 class="ind-label">TODO · 待办清单</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_todo" label="TODO · 待办清单" alt="待办清单" status="已同步" compact class="block" />
 
     <!-- 头部 -->
     <header class="page-head">
@@ -20,7 +16,7 @@
           <span class="head-stat-label">项临近</span>
         </div>
       </div>
-      <n-button type="primary" round class="uvi-glow-border" v-press-bounce @click="openAdd">+ 加待办</n-button>
+      <TypewriterButton label="加待办" @click="openAdd" />
     </header>
 
     <!-- 筛选条 -->
@@ -218,14 +214,15 @@ import { useStaggerEnter } from '@/composables/useAnimation';
 import { useRealtime, overlaySyncMap } from '@/composables/useRealtime';
 import { useSyncSettle } from '@/composables/useSyncSettle';
 import { useOptimistic } from '@/composables/useOptimistic';
+import { useOfflineSyncRefresh } from '@/composables/useOfflineSyncRefresh';
 import { useAuthStore } from '@/store/authStore';
 import { usePartnerStore } from '@/store/partnerStore';
 import IndProgressRing from '@/components/industrial/IndProgressRing.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndPager from '@/components/industrial/IndPager.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
+import TypewriterButton from '@/components/Common/TypewriterButton.vue';
 import { feedback } from '@/utils/feedback';
 import { toLocalISO } from '@/utils/format';
 import {
@@ -474,7 +471,7 @@ async function onToggle(t: TodoDto) {
     api: () => toggleTodo({ id: t.id }),
   });
   if (ok) {
-    notify.success(t.isDone ? '已标记未完成' : '已完成，棒棒哒');
+    notify.successCard(t.isDone ? '已标记未完成' : '已完成，棒棒哒 🎉', t.isDone ? '' : '又一起搞定一件事。');
     await load();
   }
 }
@@ -486,7 +483,7 @@ async function onSwipeDone(t: TodoDto) {
     apply: () => { t.isDone = true; },
     api: () => toggleTodo({ id: t.id }),
   });
-  if (ok) { notify.success('已完成，棒棒哒'); await load(); }
+  if (ok) { notify.successCard('已完成，棒棒哒 🎉', '又一起搞定一件事。'); await load(); }
 }
 async function onAssign(t: TodoDto, v: number) {
   const assigneeUserId = v === -1 ? null : v;
@@ -513,6 +510,7 @@ async function load() {
     todos.value = p.items;
   } finally { loading.value = false; }
 }
+useOfflineSyncRefresh('todo', load);
 
 useStaggerEnter(container, '.love-card', { stagger: 0.06, y: 14 });
 // 实时融合：伴侣在别处新增/刷新待办时，本端卡片错落入场（非自己操作、尊重降级）
@@ -526,24 +524,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.todo-page { max-width: 960px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.todo-page { max-width: var(--container-read); margin: 0 auto; }
+
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .head-left { display: flex; align-items: center; gap: 16px; }
-.page-head h1 { font-size: 22px; margin: 0; }
+.page-head h1 { font-size: var(--text-xl); margin: 0; }
 .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .cat-tabs { flex: 1 1 320px; min-width: 0; }
 .status-select { flex: 0 0 auto; width: 118px; }
@@ -551,9 +536,17 @@ onMounted(async () => {
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 /* 拖拽手柄：绝对定位在卡片右上角，仅在手柄上按下才触发排序（@pointerdown.stop 隔离 SwipeCard 左滑） */
-.todo { position: relative; transition: box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love); }
+.todo { position: relative; transition: box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love); overflow: hidden; }
 /* 卡片浮起（box-shadow，避开 SwipeCard 的 translate 手势冲突；拖拽手柄已用 @pointerdown.stop 隔离） */
 .todo:hover { box-shadow: var(--elev-3); border-color: var(--color-rose-soft); }
+/* 票根：左右半圆缺口 */
+.todo::before, .todo::after {
+  content: ""; position: absolute; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--color-rose-soft); z-index: 2;
+}
+.todo::before { left: -8px; }
+.todo::after { right: -8px; }
 .drag-handle {
   position: absolute; top: 8px; right: 8px; z-index: 3;
   width: 26px; height: 26px; display: grid; place-items: center;
@@ -570,7 +563,7 @@ onMounted(async () => {
 .check {
   flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; cursor: pointer;
   border: 2px solid var(--color-ink-soft); background: transparent; color: var(--color-on-primary);
-  display: grid; place-items: center; transition: all var(--dur-micro) var(--ease-love);
+  display: grid; place-items: center; transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .check.on { background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%); border-color: transparent; }
 .todo-title { font-size: 16px; font-weight: 500; color: var(--color-ink); flex: 1 1 auto; }
@@ -585,24 +578,24 @@ onMounted(async () => {
 .todo.overdue.lv3 { border-color: var(--color-rose-vivid); box-shadow: 0 0 0 2px var(--color-rose); }
 .overdue {
   color: #fff; background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%);
-  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+  padding: 2px 8px; border-radius: 999px; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em;
 }
 .overdue.lv1 { background: linear-gradient(135deg, var(--color-rose-soft) 0%, var(--color-rose) 100%); }
-.overdue.lv3 { background: linear-gradient(135deg, var(--color-rose-vivid) 0%, #E0394F 100%); }
+.overdue.lv3 { background: linear-gradient(135deg, var(--color-rose-vivid) 0%, var(--color-status-overdue) 100%); }
 /* 临近预警：温润琥珀色，与逾期玫瑰色区分（谨慎引入的辅助色，不破坏浪漫主色板） */
 .due-soon {
-  color: #fff; background: linear-gradient(135deg, #E8B06A 0%, #D98E3C 100%);
-  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+  color: var(--color-status-on-warn); background: linear-gradient(135deg, var(--color-status-warn-soft) 0%, var(--color-status-warn) 100%);
+  padding: 2px 8px; border-radius: 999px; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em;
 }
 .head-stat { display: flex; flex-direction: column; line-height: 1.1; margin-left: 2px; }
 .overdue-num { font-size: 20px; font-weight: 700; color: var(--color-rose); font-family: var(--font-mono); }
 .head-stat.warn { margin-left: 16px; }
-.duesoon-num { font-size: 20px; font-weight: 700; color: #D98E3C; font-family: var(--font-mono); }
-.head-stat-label { font-size: 12px; color: var(--color-ink-3); }
+.duesoon-num { font-size: 20px; font-weight: 700; color: var(--color-status-warn); font-family: var(--font-mono); }
+.head-stat-label { font-size: var(--text-xs); color: var(--color-ink-3); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding-bottom: calc(0px + env(safe-area-inset-bottom)); }
 .todo-form { display: flex; flex-direction: column; gap: 16px; }
 
-@media (max-width: 767px) { .cards { grid-template-columns: 1fr; } .brand { padding: 10px 16px; } .brand .ind-label { font-size: 12px; } .brand-status { padding: 3px 8px; font-size: 11px; } }
+@media (max-width: 767px) { .cards { grid-template-columns: 1fr; }    }
 :global(.todo-modal) { padding: 0 !important; }
 @media (max-width: 767px) {
   :global(.todo-modal) { width: 100vw !important; max-width: 100vw !important; height: 100dvh; margin: 0; border-radius: 0; padding: calc(0px + env(safe-area-inset-top)) calc(0px + env(safe-area-inset-right)) calc(0px + env(safe-area-inset-bottom)) calc(0px + env(safe-area-inset-left)) !important; }

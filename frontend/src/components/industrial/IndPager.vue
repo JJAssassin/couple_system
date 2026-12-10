@@ -52,7 +52,7 @@ function go(p: number) {
   padding: 8px 16px; border-radius: var(--radius-md); cursor: pointer; font-weight: 600;
   background: var(--color-surface); color: var(--color-ink);
   border: 1px solid var(--color-border);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .pg-btn:hover:not(:disabled) { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
 .pg-btn:active:not(:disabled) { transform: scale(0.98); }

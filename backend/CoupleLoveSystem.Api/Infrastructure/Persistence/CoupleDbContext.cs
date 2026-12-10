@@ -48,7 +48,10 @@ public class CoupleDbContext : DbContext
     public DbSet<CoupleSystemMessage> SystemMessages => Set<CoupleSystemMessage>();
     public DbSet<CoupleSetting> Settings => Set<CoupleSetting>();
     public DbSet<CoupleFootprint> Footprints => Set<CoupleFootprint>();
+    public DbSet<CouplePlaceVisit> PlaceVisits => Set<CouplePlaceVisit>();
     public DbSet<CoupleQuote> Quotes => Set<CoupleQuote>();
+    public DbSet<CoupleDeviceToken> DeviceTokens => Set<CoupleDeviceToken>();
+    public DbSet<CoupleNotificationPref> NotificationPrefs => Set<CoupleNotificationPref>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -100,6 +103,27 @@ public class CoupleDbContext : DbContext
         ConfigureSetting(modelBuilder);
         ConfigureFootprint(modelBuilder);
         ConfigureQuote(modelBuilder);
+        ConfigureNotification(modelBuilder);
+    }
+
+    /// <summary>
+    /// 通知体系表配置（阶段一 2.1）。
+    /// 设备令牌按 (UserId, DeviceId) 唯一：同设备重复注册覆盖而非新增，
+    /// 避免卸载重装 / 令牌轮换造成令牌表无限膨胀与重复推送。
+    /// </summary>
+    private static void ConfigureNotification(ModelBuilder mb)
+    {
+        mb.Entity<CoupleDeviceToken>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.DeviceId }).IsUnique();
+            // 推送编排器的主查询路径：按用户取全部有效令牌
+            e.HasIndex(x => new { x.UserId, x.IsActive });
+        });
+
+        mb.Entity<CoupleNotificationPref>(e =>
+        {
+            e.HasIndex(x => x.UserId).IsUnique();
+        });
     }
 
     private static void ConfigureAnniversary(ModelBuilder mb)
@@ -147,6 +171,10 @@ public class CoupleDbContext : DbContext
         mb.Entity<CoupleFootprint>(e =>
         {
             e.HasIndex(x => x.CreateUserId);
+        });
+        mb.Entity<CouplePlaceVisit>(e =>
+        {
+            e.HasIndex(x => x.VisitedAt);
         });
     }
     private static void ConfigureQuote(ModelBuilder mb)

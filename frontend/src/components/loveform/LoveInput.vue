@@ -81,12 +81,14 @@ function clear() {
   border-radius: 12px;
   transition:
     box-shadow var(--dur-micro) var(--ease-love),
-    background var(--dur-micro) var(--ease-love);
+    background var(--dur-micro) var(--ease-love),
+    transform var(--dur-micro) var(--ease-love);
 }
 .lf-input-wrap.is-focused {
   background: var(--color-surface-glass);
-  /* 聚焦光晕环：玫瑰柔光外扩 + 微投影，呼应全局玻璃质感 */
+  /* 悬浮聚焦：玫瑰柔光外扩 + 微投影 + 向上浮起 2px */
   box-shadow: 0 0 0 4px var(--color-rose-soft), 0 6px 18px -6px rgba(255, 111, 125, 0.35);
+  transform: translateY(-2px);
 }
 .lf-input-wrap.is-invalid {
   box-shadow: 0 0 0 3px rgba(229, 90, 104, 0.18);
@@ -114,7 +116,7 @@ function clear() {
   background: var(--color-ink-soft);
   color: var(--color-ink-3);
   cursor: pointer;
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .lf-clear:hover { color: var(--color-ink-2); }
 .lf-clear:active { transform: scale(0.9); }

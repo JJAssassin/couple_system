@@ -65,7 +65,7 @@ onUnmounted(() => {
   box-shadow: 0 0 8px color-mix(in srgb, var(--color-rose) 60%, transparent);
   transition: transform 0.3s var(--ease-love), opacity 0.4s var(--ease-love);
 }
-:global(html.reduce-motion) .route-progress {
+:global(html.reduce-motion .route-progress) {
   transition: none;
 }
 </style>

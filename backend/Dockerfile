@@ -18,4 +18,12 @@ RUN mkdir -p /app/uploads /app/keys /app/logs
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENV ASPNETCORE_URLS=http://0.0.0.0:5199
 EXPOSE 5199
+# 容器健康检查（阶段一 2.6）：用 liveness 端点，只判进程存活，
+# 避免 MySQL/Redis 抖动导致容器被反复重启（那类故障应由 readiness + 监控告警处理）。
+# aspnet:8.0 基于 Debian slim，默认不带 curl/wget —— 显式安装（仅 ~1MB），
+# 否则 HEALTHCHECK 会因找不到 curl 而永远失败，容器被误判 unhealthy。
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS http://localhost:5199/health/live > /dev/null || exit 1
 ENTRYPOINT ["dotnet", "CoupleLoveSystem.Api.dll"]

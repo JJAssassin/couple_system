@@ -1,5 +1,5 @@
 <template>
-  <div class="poster-preview" ref="posterRef">
+  <div class="poster-preview" ref="posterRef" :style="posterVars">
     <div class="poster-card">
       <div class="poster-header">
         <div class="poster-logo">我们的小世界</div>
@@ -32,6 +32,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
+import { posterVars, POSTER } from '@/assets/style/posterPalette';
 
 const props = defineProps<{
   totalExpense: number;
@@ -52,7 +53,7 @@ function generate(): Promise<Blob> {
   return import('html2canvas').then((m) => {
     if (!posterRef.value) throw new Error('poster element not found');
     return m.default(posterRef.value, {
-      backgroundColor: '#fff5f6',
+      backgroundColor: POSTER.roseSoft,
       scale: 2,
       useCORS: true,
       logging: false,
@@ -82,25 +83,25 @@ defineExpose({ generate, download });
 .poster-preview { }
 .poster-card {
   width: 320px;
-  background: #fff5f6;
+  background: var(--po-rose-soft);
   border-radius: 20px;
   padding: 28px 24px;
-  color: #2a2429;
+  color: var(--po-ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   box-shadow: 0 20px 60px -12px rgba(122, 100, 98, 0.25);
 }
 .poster-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; }
 .poster-logo { font-size: 18px; font-weight: 700; letter-spacing: 0.02em; }
-.poster-date { font-size: 12px; color: #968a8f; }
+.poster-date { font-size: 12px; color: var(--po-ink3); }
 .poster-section { margin-bottom: 20px; }
-.poster-label { font-size: 12px; color: #968a8f; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
-.poster-amount { font-size: 36px; font-weight: 700; color: #2a2429; letter-spacing: -0.02em; }
+.poster-label { font-size: 12px; color: var(--po-ink3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+.poster-amount { font-size: 36px; font-weight: 700; color: var(--po-ink); letter-spacing: -0.02em; }
 .poster-cats { display: flex; flex-direction: column; gap: 10px; }
 .poster-cat-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .cat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.cat-name { flex: 1; color: #2a2429; }
-.cat-amt { font-weight: 600; color: #2a2429; }
-.cat-pct { width: 48px; text-align: right; color: #968a8f; font-variant-numeric: tabular-nums; }
+.cat-name { flex: 1; color: var(--po-ink); }
+.cat-amt { font-weight: 600; color: var(--po-ink); }
+.cat-pct { width: 48px; text-align: right; color: var(--po-ink3); font-variant-numeric: tabular-nums; }
 .poster-footer { margin-top: 24px; padding-top: 16px; border-top: 1px dashed rgba(122,100,98,0.18); }
-.poster-quote { font-size: 13px; color: #968a8f; text-align: center; line-height: 1.6; }
+.poster-quote { font-size: 13px; color: var(--po-ink3); text-align: center; line-height: 1.6; }
 </style>

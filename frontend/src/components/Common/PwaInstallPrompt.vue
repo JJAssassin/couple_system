@@ -8,7 +8,7 @@
           <div class="pwa-title">安装到手机主屏</div>
           <div class="pwa-sub">像 App 一样随时打开我们的小世界</div>
         </div>
-        <button class="pwa-btn" @click="promptInstall">安装</button>
+        <NeumorphGlowButton @click="promptInstall">安装</NeumorphGlowButton>
         <button class="pwa-later" @click="dismissInstall">稍后</button>
       </div>
       <!-- iOS：没有自动安装提示，给出「分享 → 添加到主屏幕」指引（一次性，已装后不再出现） -->
@@ -26,6 +26,7 @@
 
 <script setup lang="ts">
 import { usePwa } from '@/composables/usePwa';
+import NeumorphGlowButton from '@/components/Common/NeumorphGlowButton.vue';
 
 const { installAvailable, promptInstall, dismissInstall, isIOS, showIosHint, dismissIosHint, init } =
   usePwa();
@@ -67,16 +68,6 @@ init();
   font-size: 11px;
   color: var(--color-ink-3);
 }
-.pwa-btn {
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: none;
-  cursor: pointer;
-  background: var(--color-rose);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-}
 .pwa-later {
   padding: 8px 10px;
   border: none;
@@ -87,15 +78,15 @@ init();
 }
 .pwa-slide-enter-active,
 .pwa-slide-leave-active {
-  transition: all 0.28s var(--ease-love);
+  transition: opacity 0.28s var(--ease-love), transform 0.28s var(--ease-love);
 }
 .pwa-slide-enter-from,
 .pwa-slide-leave-to {
   opacity: 0;
   transform: translate(-50%, 16px);
 }
-:global(.reduce-motion) .pwa-slide-enter-active,
-:global(.reduce-motion) .pwa-slide-leave-active {
+:global(.reduce-motion .pwa-slide-enter-active),
+:global(.reduce-motion .pwa-slide-leave-active) {
   transition: none;
 }
 </style>

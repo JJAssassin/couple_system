@@ -13,9 +13,7 @@
           <template v-if="connState === 'reconnecting'">实时连接重连中…</template>
           <template v-else>实时连接已断开 · 点此重新连接</template>
         </span>
-        <button v-if="connState === 'disconnected'" class="rt-btn" type="button" @click="onReconnect">
-          重连
-        </button>
+        <NeumorphGlowButton v-if="connState === 'disconnected'" type="button" @click="onReconnect">重连</NeumorphGlowButton>
       </div>
     </transition>
   </teleport>
@@ -23,6 +21,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import NeumorphGlowButton from '@/components/Common/NeumorphGlowButton.vue';
 import { useRealtime } from '@/composables/useRealtime';
 import { useOnlineStatus } from '@/composables/useOnlineStatus';
 
@@ -76,21 +75,6 @@ async function onReconnect() {
   flex: 1;
   min-width: 0;
 }
-.rt-btn {
-  flex-shrink: 0;
-  border: none;
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.92);
-  color: #c23b50;
-  transition: transform 0.12s var(--ease-love);
-}
-.rt-btn:active {
-  transform: scale(0.96);
-}
 .rt-slide-enter-active,
 .rt-slide-leave-active {
   transition:
@@ -102,8 +86,8 @@ async function onReconnect() {
   transform: translateY(-100%);
   opacity: 0;
 }
-:global(.reduce-motion) .rt-slide-enter-active,
-:global(.reduce-motion) .rt-slide-leave-active {
+:global(.reduce-motion .rt-slide-enter-active),
+:global(.reduce-motion .rt-slide-leave-active) {
   transition: none;
 }
 </style>

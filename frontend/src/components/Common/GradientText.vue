@@ -71,7 +71,7 @@ withDefaults(
   55%, 100% { transform: translateX(120%); }
 }
 /* 暗色下白色高光偏弱，改用浅玫瑰高光保持可见 */
-:global(html.dark) .gt-sheen {
+:global(html.dark .gt-sheen) {
   background: linear-gradient(
     105deg,
     transparent 35%,
@@ -79,5 +79,5 @@ withDefaults(
     transparent 65%
   );
 }
-:global(.reduce-motion) .gt-sheen { animation: none !important; display: none; }
+:global(.reduce-motion .gt-sheen) { animation: none !important; display: none; }
 </style>

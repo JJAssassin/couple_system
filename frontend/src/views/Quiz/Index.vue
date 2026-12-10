@@ -1,11 +1,7 @@
 <template>
   <div class="quiz-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_quiz" :size="28" class="brand-icon" alt="默契问答" />
-      <h1 class="ind-label">QUIZ · 默契问答</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 同步中</span>
-    </div>
+    <ModuleBrandBar icon="module_quiz" label="QUIZ · 默契问答" alt="默契问答" status="同步中" class="block" label-plain />
 
     <header class="page-head">
       <div class="head-left">
@@ -223,8 +219,7 @@ import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndProgressRing from '@/components/industrial/IndProgressRing.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
 import { feedback } from '@/utils/feedback';
 import { fireHearts } from '@/composables/useConfetti';
@@ -318,7 +313,10 @@ async function onAnswer(roundId: number, answer: number) {
   try {
     const r = await answerQuizRound({ roundId, answer });
     if (r.isRevealed) {
-      notify.success(r.isMatched ? '默契达成！你们选了同一个 🎉' : '这次没对上，聊聊看？');
+      notify.successCard(
+        r.isMatched ? '默契达成！你们选了同一个 🎉' : '这次没对上',
+        r.isMatched ? '心有灵犀，继续对下去。' : '聊聊看，猜猜对方在想什么？'
+      );
       if (r.isMatched) fireHearts();
     } else {
       notify.success('已提交，等 TA 作答');
@@ -413,21 +411,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.quiz-page { max-width: 880px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500; color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+.quiz-page { max-width: var(--container-read); margin: 0 auto; }
+
 .quiz-rel { color: var(--color-rose); opacity: 0.85; }
 .page-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
-.sub { font-size: 13px; color: var(--color-ink-3); }
+.sub { font-size: var(--text-sm); color: var(--color-ink-3); }
 
 .stat-card {
   display: flex; align-items: center; gap: 20px; padding: 16px 16px; margin-bottom: 16px;
@@ -437,18 +425,18 @@ onMounted(async () => {
 .stat-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .stat-item .n { font-size: 22px; font-weight: 700; font-family: var(--font-mono); color: var(--color-ink); }
 .stat-item .n.hit { color: var(--color-rose-text); }
-.stat-item .l { font-size: 11px; }
-.stat-tip { flex: 1 1 180px; font-size: 12px; line-height: 1.5; text-align: right; }
+.stat-item .l { font-size: var(--text-2xs); }
+.stat-tip { flex: 1 1 180px; font-size: var(--text-xs); line-height: 1.5; text-align: right; }
 
 .active, .starter { padding: 16px; margin-bottom: 16px; }
 .active-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .badge {
-  display: inline-flex; align-items: center; gap: 4px; font-size: 11px;
+  display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-2xs);
   color: var(--color-rose-text); background: var(--color-rose-soft);
   padding: 2px 8px; border-radius: 999px;
 }
 .cat {
-  font-size: 11px; color: var(--color-ink-3); background: var(--color-surface-2);
+  font-size: var(--text-2xs); color: var(--color-ink-3); background: var(--color-surface-2);
   padding: 2px 8px; border-radius: 999px;
 }
 .active-top .n-button { margin-left: auto; }
@@ -467,42 +455,44 @@ html:not(.reduce-motion) .opt:hover:not(:disabled) { border-color: var(--color-r
 .opt-idx {
   flex: 0 0 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
   background: var(--color-rose-soft); color: var(--color-rose-text);
-  font-size: 12px; font-weight: 700; font-family: var(--font-mono);
+  font-size: var(--text-xs); font-weight: 700; font-family: var(--font-mono);
 }
-.opt-idx.small { flex-basis: 22px; height: 22px; font-size: 11px; }
-.opt-text { color: var(--color-ink); font-size: 14px; }
+.opt-idx.small { flex-basis: 22px; height: 22px; font-size: var(--text-2xs); }
+.opt-text { color: var(--color-ink); font-size: var(--text-base); }
 
 .waiting { text-align: center; padding: 8px 0; }
-.my-pick { margin: 0 0 6px; font-size: 14px; color: var(--color-ink); }
-.wait-tip { font-size: 12px; }
+.my-pick { margin: 0 0 6px; font-size: var(--text-base); color: var(--color-ink); }
+.wait-tip { font-size: var(--text-xs); }
 
-.starter-tip { margin: 0 0 16px; font-size: 14px; color: var(--color-ink-2); }
+.starter-tip { margin: 0 0 16px; font-size: var(--text-base); color: var(--color-ink-2); }
 .starter-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .history { margin-top: 6px; }
 .sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.sec-head h2 { margin: 0; font-size: 16px; }
+.sec-head h2 { margin: 0; font-size: var(--text-lg); }
 
 .rounds { display: flex; flex-direction: column; gap: 12px; }
-.round { padding: 16px 16px; position: relative; border-left: 4px solid var(--color-border); }
+.round { padding: 16px 16px; position: relative; }
+/* 语义升级：matched 用浅玫瑰底色替代左边色条（finesse side-stripe 审计） */
+.round.matched { background: color-mix(in srgb, var(--color-rose-soft) 35%, var(--color-surface)); }
 .quiz-round-wrap { display: block; transform-style: preserve-3d; }
-.round.matched { border-left-color: var(--color-rose); }
+
 .round-top { display: flex; align-items: center; gap: 10px; }
 .result {
-  display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-2xs); font-weight: 600;
   padding: 2px 8px; border-radius: 999px;
   color: var(--color-ink-3); background: var(--color-surface-2);
 }
 .result.hit { color: var(--color-rose-text); background: var(--color-rose-soft); }
-.round-top .time { margin-left: auto; font-size: 11px; font-family: var(--font-mono); }
-.round-q { margin: 8px 0 10px; font-size: 14px; color: var(--color-ink); line-height: 1.5; }
+.round-top .time { margin-left: auto; font-size: var(--text-2xs); font-family: var(--font-mono); }
+.round-q { margin: 8px 0 10px; font-size: var(--text-base); color: var(--color-ink); line-height: 1.5; }
 .picks { display: flex; gap: 12px; flex-wrap: wrap; }
 .pick {
   flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px;
   background: var(--color-surface-2); border-radius: 10px; padding: 8px 10px;
 }
-.pick .who { font-size: 11px; }
-.pick .ans { font-size: 13px; color: var(--color-ink); }
+.pick .who { font-size: var(--text-2xs); }
+.pick .ans { font-size: var(--text-sm); color: var(--color-ink); }
 .round-del { position: absolute; right: 12px; bottom: 12px; }
 
 .bank-add { display: flex; flex-direction: column; gap: 10px; }
@@ -515,9 +505,9 @@ html:not(.reduce-motion) .opt:hover:not(:disabled) { border-color: var(--color-r
   padding: 8px 10px; background: var(--color-surface-2); border-radius: 10px;
 }
 .bank-main { flex: 1; min-width: 0; }
-.bank-q { margin: 0; font-size: 13px; color: var(--color-ink); }
-.bank-opts { margin: 2px 0 0; font-size: 11px; }
-.builtin { font-size: 11px; }
+.bank-q { margin: 0; font-size: var(--text-sm); color: var(--color-ink); }
+.bank-opts { margin: 2px 0 0; font-size: var(--text-2xs); }
+.builtin { font-size: var(--text-2xs); }
 
 @media (max-width: 767px) {
   .brand { flex-wrap: wrap; }

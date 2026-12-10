@@ -38,7 +38,7 @@ describe('RealtimeBanner', () => {
     mockConnState.value = 'disconnected';
     const w = mount(RealtimeBanner);
     expect(document.body.querySelector('.rt-bar')).not.toBeNull();
-    const btn = document.body.querySelector('.rt-btn') as HTMLButtonElement | null;
+    const btn = document.body.querySelector('.uvi-ng-btn') as HTMLButtonElement | null;
     expect(btn).not.toBeNull();
     btn!.click();
     await nextTick();
@@ -50,7 +50,7 @@ describe('RealtimeBanner', () => {
     mockConnState.value = 'reconnecting';
     const w = mount(RealtimeBanner);
     expect(document.body.querySelector('.rt-bar')).not.toBeNull();
-    expect(document.body.querySelector('.rt-btn')).toBeNull();
+    expect(document.body.querySelector('.uvi-ng-btn')).toBeNull();
     w.unmount();
   });
 

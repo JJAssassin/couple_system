@@ -74,7 +74,7 @@ withDefaults(defineProps<{ strong?: boolean; global?: boolean }>(), { strong: fa
 /* 全局极淡模式：固定定位，置于内容之下、画布之上，贯穿全站；光斑进一步降透明度 */
 .aurora.is-global { position: fixed; inset: 0; z-index: -1; }
 .aurora.is-global .blob { opacity: 0.3; }
-:global(html.dark) .aurora.is-global .blob { opacity: 0.26; }
+:global(html.dark .aurora.is-global .blob) { opacity: 0.26; }
 
 @keyframes drift1 {
   from { transform: translate3d(0, 0, 0) scale(1); }
@@ -94,14 +94,14 @@ withDefaults(defineProps<{ strong?: boolean; global?: boolean }>(), { strong: fa
 }
 
 /* 暗色：光斑更亮、雾蓝降透明度避免发灰，可可换成玫瑰粉做暖光 */
-:global(html.dark) .blob { opacity: 0.85; }
-:global(html.dark) .b3 {
+:global(html.dark .blob) { opacity: 0.85; }
+:global(html.dark .b3) {
   background: radial-gradient(circle at 50% 50%, rgba(232, 238, 242, 0.22), transparent 62%);
 }
-:global(html.dark) .b4 {
+:global(html.dark .b4) {
   background: radial-gradient(circle at 50% 50%, rgba(216, 133, 147, 0.32), transparent 62%);
 }
 
 /* 尊重降级偏好（全局 .reduce-motion 也会强制关闭动画） */
-:global(.reduce-motion) .blob { animation: none !important; }
+:global(.reduce-motion .blob) { animation: none !important; }
 </style>

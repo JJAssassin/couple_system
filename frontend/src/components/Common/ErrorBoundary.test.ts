@@ -44,7 +44,7 @@ describe('ErrorBoundary', () => {
   it('点击重试触发 retry 事件', async () => {
     const w = mount(ErrorBoundary, { slots: { default: Boom } });
     await nextTick();
-    await w.find('.err-btn').trigger('click');
+    await w.find('.uvi-ng-btn').trigger('click');
     expect(w.emitted('retry')).toBeTruthy();
     expect((w.emitted('retry') as unknown[]).length).toBe(1);
   });

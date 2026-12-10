@@ -1,7 +1,13 @@
 using CoupleLoveSystem.Api.Middlewares;
 using CoupleLoveSystem.Api;
+using CoupleLoveSystem.Api.Health;
 using CoupleLoveSystem.Api.Hubs;
+using CoupleLoveSystem.Api.Observability;
+using CoupleLoveSystem.Application.AI;
+using CoupleLoveSystem.Application.Realtime;
 using CoupleLoveSystem.Application.Services;
+using CoupleLoveSystem.Application.Notifications;
+using CoupleLoveSystem.Application.Notifications.Channels;
 using CoupleLoveSystem.Core.Options;
 using CoupleLoveSystem.Domain.Interfaces;
 using CoupleLoveSystem.Infrastructure.Persistence;
@@ -22,13 +28,18 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.IdentityModel.Tokens;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 using System.IO;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// P2-13：从 User Secrets（开发/本机）或环境变量（Docker/生产，ConnectionStrings__MySql）读取数据库连接串，
-// 避免在 appsettings.json 落地明文密码。User Secrets 存储在 %APPDATA%/Microsoft/UserSecrets 下，不随仓库提交。
-builder.Configuration.AddUserSecrets<Program>(optional: true);
+// P2-13 / 审计 7.1：数据库连接串来自 User Secrets（开发/本机）或环境变量（Docker/生产，
+// ConnectionStrings__MySql），避免在 appsettings.json 落地明文密码。
+// 不要再在这里手动 AddUserSecrets：CreateBuilder 已经在 Development 环境下把它插入到
+// appsettings.{env}.json 之后、环境变量之前。手动再调一次会把 User Secrets 追加到配置链**末尾**，
+// 静默压制环境变量（Docker/生产注入的连接串被本机 secrets 覆盖，且没有任何报错）。
 
 // ---- Serilog ----
 builder.Host.UseSerilog((ctx, cfg) =>
@@ -44,6 +55,7 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 60 * 1024 * 
 // ---- Options ----
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+builder.Services.Configure<AiOptions>(builder.Configuration.GetSection("AI"));
 
 // ---- DbContext (MySQL / Pomelo) ----
 var conn = builder.Configuration.GetConnectionString("MySql")!;
@@ -78,6 +90,8 @@ builder.Services.AddScoped<ITokenStore>(sp =>
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddSingleton<HtmlSanitizerService>(); // 富文本白名单净化（无状态，单例）
 builder.Services.AddSingleton<IConnectionIdentityStore, ConnectionIdentityStore>(); // SignalR 握手身份绑定（单实例）
+builder.Services.AddSingleton<IPresenceRegistry, PresenceRegistry>(); // 阶段二 3.1：瞬时在线状态（不落库）
+builder.Services.AddSingleton<ILocationShareRegistry, LocationShareRegistry>(); // 阶段二 3.3：会话级位置共享（显式开启 / TTL）
 builder.Services.AddScoped<HomeService>();
 builder.Services.AddScoped<YearReportService>(); // 年度恋爱报告（数据统计聚合）
 builder.Services.AddScoped<LoginRateLimiter>(); // 登录防爆破（IP+账号双维度限速）
@@ -98,8 +112,53 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<CoupleService>();
 builder.Services.AddScoped<PartnerService>();
 builder.Services.AddScoped<FootprintService>();
+builder.Services.AddScoped<PlaceVisitService>(); // 2.3 地点足迹（坐标粗化 + 保留期遮蔽）
+builder.Services.AddScoped<CollabService>(); // 阶段二 3.2：乐观锁 + 字段级协作更新
+builder.Services.AddScoped<LocationShareService>(); // 阶段二 3.3：会话级位置共享 + 到达/离开提醒
 builder.Services.AddScoped<QuoteService>();
 builder.Services.AddScoped<SyncBroadcaster>();
+
+// ---- 可观测性（阶段一 2.6）：OpenTelemetry 指标与链路追踪 ----
+// IMeterFactory 是 .NET 8 内置；Meter 由它统一创建/缓存，避免各处 new Meter 造成重复注册。
+builder.Services.AddMetrics();
+builder.Services.AddSingleton<AppMetrics>();
+
+// Tracing：开发环境导出到 Console（无需外部 collector），生产默认只埋点不导出。
+// 需要对接 Jaeger/Tempo 时再加 OpenTelemetry.Exporter.OpenTelemetryProtocol 包并在此注册，
+// 当前不引入该依赖，避免无 collector 环境下启动失败。
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddSource("CoupleLove.System")
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation();
+        if (builder.Environment.IsDevelopment())
+            tracing.AddConsoleExporter();
+    })
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddMeter(AppMetrics.MeterName)
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            // Prometheus 端点必须注册 exporter，否则 /metrics 没有数据
+            .AddPrometheusExporter();
+    });
+
+// ---- 可观测性（阶段一 2.6）：分项健康检查 ----
+// /health/live  = 进程存活（不含外部依赖，供容器 liveness 探测，避免 MySQL 抖动导致无谓重启）
+// /health/ready = 就绪（含 MySQL/Redis/磁盘/通知配置，供 readiness 与监控告警）
+// 检查器用 AddSingleton：它们本身无状态，且 DatabaseHealthCheck 内部自行创建 scope。
+builder.Services.AddSingleton<DatabaseHealthCheck>();
+builder.Services.AddSingleton<RedisHealthCheck>();
+builder.Services.AddSingleton<DiskSpaceHealthCheck>();
+builder.Services.AddSingleton<PushConfigHealthCheck>();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("mysql", failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy)
+    .AddCheck<RedisHealthCheck>("redis", failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy)
+    .AddCheck<DiskSpaceHealthCheck>("disk", failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded)
+    .AddCheck<PushConfigHealthCheck>("notify", failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded);
 
 // ---- 邮件通知（SMTP，可选）：Email.Enabled=true 且配置 SmtpHost 时走真实 SMTP；否则安全降级为 NoOp（仅日志、不连网）----
 builder.Services.AddScoped<SystemMessageEmailNotifier>();
@@ -112,6 +171,31 @@ builder.Services.AddScoped<IEmailSender>(sp =>
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SmtpEmailSender>>());
     return new NoOpEmailSender(sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<NoOpEmailSender>>());
 });
+
+// ---- 通知体系（阶段一 2.1）：渠道抽象 + 偏好判定 + 编排器 ----
+// 渠道按配置自动降级：未配置推送凭据时 APNs/FCM 的 Enabled=false，编排器直接跳过，
+// 因此「未接推送」不会让通知体系整体失败，站内消息仍照常落库。
+builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
+builder.Services.AddScoped<NotificationPreferenceService>();
+builder.Services.AddScoped<NotificationOrchestrator>();
+
+// ---- 阶段三 4.1 AI：默认关闭，无凭据自动降级为确定性叙事 ----
+builder.Services.AddHttpClient<ILLMProvider, OpenAiCompatibleProvider>(c =>
+{
+    var opt = builder.Configuration.GetSection("AI").Get<AiOptions>() ?? new AiOptions();
+    c.Timeout = TimeSpan.FromSeconds(Math.Clamp(opt.TimeoutSeconds, 5, 120));
+});
+builder.Services.AddScoped<MemoryService>();
+builder.Services.AddScoped<ConflictAssistService>();
+builder.Services.AddScoped<RelationshipHealthService>();
+builder.Services.AddScoped<SemanticSearchService>();
+
+// 推送渠道用独立 HttpClient（长超时 + 连接池），避免与业务请求共用
+builder.Services.AddHttpClient<ApnsPushChannel>(c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient<FcmPushChannel>(c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddScoped<INotificationChannel>(sp => sp.GetRequiredService<ApnsPushChannel>());
+builder.Services.AddScoped<INotificationChannel>(sp => sp.GetRequiredService<FcmPushChannel>());
+builder.Services.AddScoped<INotificationChannel, EmailNotificationChannel>();
 
 // ---- 定时任务（纪念日提醒 / 私密留言解锁），用托管服务替代独立 Quartz 项目，零额外依赖 ----
 builder.Services.AddHostedService<ScheduledHostedService>();
@@ -193,6 +277,7 @@ builder.Services.AddCors(o => o.AddPolicy("AppCors", p => p
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<ApiRateLimiter>(); // 速率限制（P2-1/2/3），基于 ICacheService 固定窗口计数
+builder.Services.AddSingleton<IdempotencyStore>(); // 离线写队列重放的幂等响应缓存（阶段一 2.4）
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase)
     // P2-6：模型绑定校验失败时，返回与全站一致的 ApiResult 信封（code=400 / success=false），
@@ -215,6 +300,14 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddScoped<DbSeeder>();
 
 var app = builder.Build();
+
+// 审计 7.6：开发环境 TokenStore 显式化。此前 Development 只在 appsettings 里写了 Redis 地址，
+// 却没写 Provider，实际走的是 InMemory —— 读配置的人会误以为本地也在用 Redis。
+// 现在配置里显式写 Provider=InMemory，并在启动时把生效值打到日志，避免"以为在用 Redis"的误判。
+var activeTokenStore = app.Configuration.GetSection("TokenStore").Get<TokenStoreOptions>()!;
+app.Logger.LogInformation(
+    "TokenStore provider={Provider} (environment={Environment}). InMemory 仅用于本地开发：重启失效、多实例不共享。",
+    activeTokenStore.Provider, app.Environment.EnvironmentName);
 
 // 信任反向代理（caddy / cloudflared / nginx）转发的 X-Forwarded-Proto / X-Forwarded-For，
 // 使 Request.IsHttps 反映真实 HTTPS 而非代理到本机的 HTTP。否则 AuthService 据 Request.IsHttps
@@ -350,8 +443,46 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<RateLimitMiddleware>(); // 三档限速（P2-1/2/3）：刷新/绑定按IP、导出按用户，超限429
 app.UseCoupleScope(); // 在每个请求中写入当前情侣空间（CoupleContext.Current），供隔离过滤与盖章使用
+app.UseMiddleware<IdempotencyMiddleware>(); // 幂等写重放：同一 Idempotency-Key 在 TTL 内只执行一次
 app.MapControllers();
 app.MapHub<SyncHub>("/hub/sync");
+
+// ---- 可观测性端点（阶段一 2.6）----
+// liveness 不挂任何检查器：只回答「进程是否还在」，避免数据库抖动触发容器无限重启。
+// readiness 挂全部检查器：MySQL/Redis 不可达 → 503；磁盘不足/通知未配置 → 200 但 status=Degraded。
+// 均不写原始异常（可能含连接串），只输出检查器给定的安全描述。
+var healthOptions = new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    ResponseWriter = async (ctx, report) =>
+    {
+        ctx.Response.ContentType = "application/json; charset=utf-8";
+        var entries = report.Entries.Select(e => new
+        {
+            name = e.Key,
+            status = e.Value.Status.ToString(),
+            description = e.Value.Description,
+            durationMs = Math.Round(e.Value.Duration.TotalMilliseconds, 1)
+        });
+        var body = new
+        {
+            status = report.Status.ToString(),
+            checkedAt = DateTime.UtcNow,
+            totalDurationMs = Math.Round(report.TotalDuration.TotalMilliseconds, 1),
+            entries
+        };
+        await ctx.Response.WriteAsJsonAsync(body);
+    }
+};
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false,   // 不含任何检查器：纯进程存活
+    ResponseWriter = healthOptions.ResponseWriter
+}).AllowAnonymous();
+app.MapHealthChecks("/health/ready", healthOptions).AllowAnonymous();
+
+// Prometheus 抓取端点（阶段一 2.6）：由 OpenTelemetry.Exporter.Prometheus.AspNetCore 提供。
+// 只输出指标名/标签/数值，不含任何用户数据或令牌。
+app.MapPrometheusScrapingEndpoint("/metrics").AllowAnonymous();
 
 app.Run();
 

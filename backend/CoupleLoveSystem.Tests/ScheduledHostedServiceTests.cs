@@ -6,6 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using CoupleLoveSystem.Api;
 using CoupleLoveSystem.Api.Hubs;
+using CoupleLoveSystem.Application.Notifications;
+using CoupleLoveSystem.Application.Notifications.Channels;
 using CoupleLoveSystem.Application.Services;
 using CoupleLoveSystem.Domain.Entities;
 using CoupleLoveSystem.Core.Enums;
@@ -50,6 +52,15 @@ public class ScheduledHostedServiceTests
         services.AddSingleton<IEmailSender, NoOpEmailSender>();
         services.Configure<EmailOptions>(o => o.Enabled = false);
         services.AddScoped<SystemMessageEmailNotifier>();
+
+        // 通知体系（阶段一 2.1）：定时任务已改为通过编排器统一落库站内消息 + 投递外部渠道。
+        // 这里注册真实编排器但**不注册任何外部渠道**，因此只走站内落库路径，
+        // 既验证了改造后的链路，又不会触发真实 APNs/FCM/SMTP 调用。
+        services.Configure<PushOptions>(o => o.Enabled = false);
+        services.AddScoped<NotificationPreferenceService>();
+        services.AddScoped<NotificationOrchestrator>();
+        services.AddScoped<INotificationChannel, EmailNotificationChannel>();
+        services.AddSingleton<CoupleLoveSystem.Infrastructure.Cache.ICacheService, FakeCacheService>();
         services.AddDbContext<CoupleDbContext>(o => o
             .UseInMemoryDatabase(DbName)
             .ReplaceService<IModelCacheKeyFactory, CoupleModelCacheKeyFactory>());

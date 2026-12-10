@@ -3,7 +3,7 @@
     <transition name="poster-fade">
       <div
         v-if="visible"
-        class="ps-mask"
+        class="ps-mask" :style="posterVars"
         @click.self="close"
       >
         <div class="ps-dialog" @click.stop>
@@ -22,7 +22,7 @@
             <!-- 预览舞台：响应式宽 + zoom 缩放，避免 750px 在手机上溢出 -->
             <div class="poster-stage">
               <!-- 海报 DOM 实体（导出时克隆到离屏 1:1 容器，不受预览 zoom 影响） -->
-              <div ref="posterRef" class="poster-container">
+              <div ref="posterRef" class="poster-container" :style="posterVars">
                 <!-- 1. 顶部 Header -->
                 <div class="header-section">
                   <div class="polaroid-photo rotate-neg">
@@ -33,6 +33,7 @@
                       crossorigin="anonymous"
                       class="photo-img"
                       @error="onImgError"
+                    alt="封面照片"
                     />
                     <div v-else class="photo-fallback">💕</div>
                     <div class="caption">{{ data.coverCaption || '一起看过的日落' }}</div>
@@ -70,6 +71,7 @@
                         :src="toAbs(img)"
                         crossorigin="anonymous"
                         @error="onImgError"
+                      :alt="`心动瞬间 ${i + 1}`"
                       />
                     </div>
                   </div>
@@ -86,6 +88,7 @@
                         crossorigin="anonymous"
                         class="thumb"
                         @error="onImgError"
+                      :alt="`${f.city} 的足迹`"
                       />
                       <span v-else class="thumb-fallback">{{ f.emoji || '📍' }}</span>
                       <span>{{ f.city }}</span>
@@ -131,6 +134,7 @@ import html2canvas from 'html2canvas';
 import { NButton } from 'naive-ui';
 import type { PosterData } from '@/types/poster';
 import { assetUrl } from '@/config/server';
+import { posterVars, POSTER } from '@/assets/style/posterPalette';
 
 // 数据接口（@/types/poster）：全部可选，缺失字段对应的板块自动隐藏。
 // 注意：agreements / goals / coverCaption 等当前后端 YearReport 不提供，
@@ -224,7 +228,7 @@ async function renderPoster(): Promise<HTMLCanvasElement | null> {
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: '#F8F5EF',
+      backgroundColor: POSTER.paper,
       logging: false,
     });
     return canvas;
@@ -293,7 +297,7 @@ async function handleShare() {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(40, 32, 30, 0.55);
+  background: var(--po-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -302,7 +306,7 @@ async function handleShare() {
 .ps-dialog {
   width: min(420px, 94vw);
   max-height: 92vh;
-  background: #fbf7f2;
+  background: var(--po-paper);
   border-radius: 18px;
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.5);
   display: flex;
@@ -314,15 +318,16 @@ async function handleShare() {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid #efe6db;
+  border-bottom: 1px solid var(--po-line);
   flex-shrink: 0;
 }
-.ps-title { font-size: 15px; font-weight: 700; color: #4a3e39; }
+.ps-title { font-size: 15px; font-weight: 700; color: var(--po-ink); }
 .ps-close {
-  width: 30px; height: 30px; border-radius: 50%; border: none;
-  background: #f0e7dc; color: #6b5d54; font-size: 20px; line-height: 1; cursor: pointer;
+  position: relative; width: 30px; height: 30px; border-radius: 50%; border: none;
+  background: var(--po-sand); color: var(--po-ink2); font-size: 20px; line-height: 1; cursor: pointer;
 }
-.ps-close:hover { background: #e7dccd; }
+.ps-close::before { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
+.ps-close:hover { background: var(--po-sand-deep); }
 .ps-body {
   padding: 16px;
   overflow-y: auto;
@@ -349,7 +354,7 @@ async function handleShare() {
   overflow: hidden;
   border-radius: 18px;
   box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.35);
-  background: #f8f5ef;
+  background: var(--po-paper);
 }
 .poster-stage .poster-container {
   zoom: 0.5; /* 375/750 */
@@ -358,17 +363,17 @@ async function handleShare() {
 /* 海报本体（导出以 1:1 克隆体为准） */
 .poster-container {
   width: 750px;
-  background-color: #f8f5ef;
-  background-image: radial-gradient(#e8e3da 1px, transparent 1px);
+  background-color: var(--po-paper);
+  background-image: radial-gradient(var(--po-line-soft) 1px, transparent 1px);
   background-size: 16px 16px;
   padding: 36px 28px;
   box-sizing: border-box;
-  color: #3c3633;
+  color: var(--po-ink);
   user-select: none;
 }
 
 .polaroid-photo {
-  background: #fff;
+  background: var(--po-paper-pure);
   padding: 10px 10px 20px 10px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   position: relative;
@@ -382,7 +387,7 @@ async function handleShare() {
   height: 200px;
   object-fit: cover;
   display: block;
-  background: #ffe8ec;
+  background: var(--po-rose-soft);
 }
 .polaroid-photo .photo-fallback {
   display: flex;
@@ -414,22 +419,22 @@ async function handleShare() {
   margin-top: 8px;
   text-align: center;
   font-size: 13px;
-  color: #796e65;
+  color: var(--po-ink3);
 }
 .title-area .main-title {
   font-size: 38px;
   line-height: 1.2;
   margin: 0 0 6px 0;
-  color: #2f2926;
+  color: var(--po-ink);
 }
 .title-area .sub-title {
   font-size: 13px;
-  color: #8c827a;
+  color: var(--po-ink3);
   margin-bottom: 16px;
 }
 .days-pill {
-  background: #fff0ed;
-  border: 1px dashed #f8b4a6;
+  background: var(--po-rose-soft);
+  border: 1px dashed var(--po-rose-edge);
   border-radius: 10px;
   padding: 10px 16px;
   display: inline-block;
@@ -437,13 +442,13 @@ async function handleShare() {
 .days-count {
   font-size: 32px;
   font-weight: 800;
-  color: #e2583e;
+  color: var(--po-rose-ink);
   line-height: 1.1;
 }
 
 /* 手账通用便签卡片 */
 .memo-card {
-  background: #ffffff;
+  background: var(--po-paper-pure);
   border-radius: 12px;
   padding: 16px 20px;
   box-shadow: 0 4px 12px rgba(60, 54, 51, 0.05);
@@ -460,32 +465,32 @@ async function handleShare() {
   font-size: 16px;
   font-weight: 700;
   margin: 0 0 16px 0;
-  color: #4a3e39;
+  color: var(--po-ink);
 }
 
 /* 数据看板网格 */
 .metric-list {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .metric-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px dotted #eadbce;
+  border-bottom: 1px dotted var(--po-line-soft);
   padding-bottom: 6px;
   font-size: 13px;
 }
 .metric-value {
   font-weight: bold;
-  color: #e2583e;
+  color: var(--po-rose-ink);
 }
 
 /* 九宫格心动图片 */
 .grid-gallery {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .grid-img-wrap img {
@@ -502,8 +507,8 @@ async function handleShare() {
   flex-wrap: wrap;
 }
 .footprint-tag {
-  background: #fdfbf7;
-  border: 1px solid #ece3d4;
+  background: var(--po-paper);
+  border: 1px solid var(--po-line);
   padding: 6px;
   border-radius: 6px;
   text-align: center;
@@ -531,7 +536,7 @@ async function handleShare() {
 /* 约定 / 小目标 两栏 */
 .two-col {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .mini-card { margin-bottom: 0; }
@@ -539,7 +544,7 @@ async function handleShare() {
   font-size: 14px;
   font-weight: 700;
   margin: 0 0 10px 0;
-  color: #4a3e39;
+  color: var(--po-ink);
 }
 .checklist {
   list-style: none;
@@ -547,7 +552,7 @@ async function handleShare() {
   margin: 0;
   font-size: 12px;
   line-height: 1.8;
-  color: #635852;
+  color: var(--po-ink2);
 }
 
 /* 底部手写落款 */
@@ -557,12 +562,12 @@ async function handleShare() {
 }
 .footer-p {
   font-size: 13px;
-  color: #8c827a;
+  color: var(--po-ink3);
   margin-bottom: 6px;
 }
 .signature {
   font-size: 28px;
-  color: #e2583e;
+  color: var(--po-rose-ink);
 }
 
 /* 手写体（无 @font-face 时回退到系统手写/圆体） */
@@ -571,7 +576,7 @@ async function handleShare() {
 }
 
 /* 文本小工具类 */
-.text-xs { font-size: 11px; color: #8c827a; }
-.text-sm { font-size: 13px; font-weight: normal; color: #6b5d54; }
-.text-mono { font-size: 11px; color: #a99e93; font-family: ui-monospace, monospace; }
+.text-xs { font-size: 11px; color: var(--po-ink3); }
+.text-sm { font-size: 13px; font-weight: normal; color: var(--po-ink2); }
+.text-mono { font-size: 11px; color: var(--po-ink3); font-family: ui-monospace, monospace; }
 </style>

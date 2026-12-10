@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "lint:tokens": "node scripts/check-design-tokens.mjs",
+    "build": "npm run lint:tokens && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -20,7 +21,7 @@
     "@wangeditor/editor-for-vue": "^5.1.12",
     "axios": "^1.7.7",
     "echarts": "^5.5.1",
-    "gsap": "^3.12.5",
+    "gsap": "3.12.5",
     "http-proxy-agent": "^9.1.0",
     "lucide-vue-next": "^0.456.0",
     "naive-ui": "^2.40.1",
@@ -46,3 +47,4 @@
     "vue-tsc": "^2.1.10"
   }
 }
+

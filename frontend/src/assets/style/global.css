@@ -37,6 +37,8 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-2xl: 26px;
+  --radius-pill: 999px;   /* 胶囊按钮 / 标签 */
+  --radius-full: 9999px;  /* 圆形头像 / 指示点 */
 
   /* —— 字体（中文优先：PingFang SC / 雅黑 / Noto） —— */
   --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -49,18 +51,63 @@
   --dur-micro: 180ms;
   --dur-pop: 300ms;
   --dur-page: 380ms;
+
+  /* —— 内容列宽（唯一出口） ——
+     此前 16 个视图各写一个魔法数字（720 / 880 / 960 / 1100 四档并存），
+     桌面端切页时正文列会跳变 —— 视觉上"同一个 App 的不同页面像不同 App"。
+     改为三档语义令牌，按页面**内容类型**而非页面名分派：
+       · narrow  表单 / 数据密集：设置、数据统计
+       · read    阅读 / 列表（主力档，绝大多数页面）
+       · wide    工作区 / 视觉网格：时间轴、相册（需要一屏容纳更多列） */
+  --container-narrow: 720px;
+  --container-read: 880px;
+  --container-wide: 1100px;
+
+  /* —— 字号阶梯（2026-12 视觉升级新增）——
+     升级前全站只有 13 / 14 / 15 三个字号在用，标题与正文差 1px，
+     层级完全靠字重与颜色区分 —— 扫视时「找不到重点」，这是「发灰发平」的根因。
+     引入 9 级阶梯后，页面标题、卡片标题、正文、元信息各自落在明确的一级上，
+     层级由「字号 + 字重 + 颜色」三者共同承担，可读性显著提升。 */
+  --text-2xs: 0.6875rem;  /* 11px · 角标 / 时间戳 */
+  --text-xs:  0.75rem;    /* 12px · 元信息 / 标签 */
+  --text-sm:  0.8125rem;  /* 13px · 次要正文 */
+  --text-base:0.875rem;   /* 14px · 正文 */
+  --text-md:  0.9375rem;  /* 15px · 强调正文 / 列表标题 */
+  --text-lg:  1.125rem;   /* 18px · 卡片标题 */
+  --text-xl:  1.375rem;   /* 22px · 分区标题 */
+  --text-2xl: 1.75rem;    /* 28px · 页面标题 */
+  --text-3xl: 2.5rem;     /* 40px · Hero 数字 */
+  --text-4xl: 3.25rem;    /* 52px · 巨幅数字（相恋天数） */
+
+  /* —— 滚动容器顶部内边距（唯一出口） ——
+     真正的滚动容器是 main.content（见 AppShell.vue），它自带上内边距，
+     页面内容因此从顶栏下沿 32px 处起排。
+     之所以必须把它抽成令牌：Chrome 对 position:sticky 的约束基准是滚动容器的
+     **内容盒**（padding 之后），不是 padding 盒 —— 实测「粘住落点 = 本值 + 元素的 top」。
+     于是任何想贴到顶栏下沿的吸顶元素，都得写 top: calc(-1 * var(--content-pad-top))
+     把这层内边距抵消掉。两处各写一个魔法数字的话，改一边就会静默错位
+     （Timeline 的年份标签踩过：写死 top:60px，实际悬在顶栏下沿 92px 处）。 */
+  --content-pad-top: 32px;
+}
+
+/* 内容区上内边距在窄屏收窄（断点与 AppShell 的 .content 媒体查询保持一致） */
+@media (max-width: 767px) {
+  :root { --content-pad-top: 20px; }
 }
 
 :root {
   font-family: var(--font-sans);
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--color-ink);
-  /* 暖奶油底 + 弥散极光环境光，让所有毛玻璃卡片透出微光 */
+  /* 暖纸底 + 极克制的环境光。
+     升级前是 4 层粉色 radial-gradient 叠满全屏，加上 2.2% 噪点层，
+     整站被染成一片粉雾 —— 卡片（半透明白）压在粉底上会「发灰」，
+     边界模糊、对比度下降，这是全站视觉显得「糊」的首要原因。
+     现在：底色收敛为干净的暖白纸色，粉色只在左上角留一抹 7% 的光，
+     其余交给卡片自身的描边与阴影去建立层次（纸面思维，而非雾面思维）。 */
   background:
-    radial-gradient(at 10% 0%, rgba(255, 111, 125, 0.12) 0px, transparent 45%),
-    radial-gradient(at 90% 15%, rgba(255, 182, 193, 0.14) 0px, transparent 50%),
-    radial-gradient(at 50% 100%, rgba(232, 238, 242, 0.35) 0px, transparent 60%),
-    radial-gradient(130% 80% at 50% -12%, #ffffff 0%, var(--color-cream) 58%),
+    radial-gradient(120% 90% at 0% -10%, rgba(255, 111, 125, 0.07) 0px, transparent 55%),
+    radial-gradient(100% 80% at 100% 0%, rgba(255, 182, 193, 0.06) 0px, transparent 50%),
     var(--color-cream);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -90,6 +137,10 @@ body { font-size: 15px; }
   outline: none !important;
   box-shadow: none !important;
 }
+/* 注：此前这里把「输入聚焦上浮」的三条规则写在了上面这个块的**内部**（注释也一并落在块里），
+   CSS 嵌套会把它编译成 `.n-input :focus-visible html:not(.reduce-motion) .n-input:focus-within`
+   —— 该选择器永远匹配不到任何元素，三条规则自上线起就是死代码。
+   真正生效的「聚焦上浮」在下方 `.n-input:focus-within` 一节（全局平铺写法），此处已无重复必要。 */
 
 /* 兼容别名（仍被多处引用，保留：accent / accent-soft） */
 :root {
@@ -110,11 +161,22 @@ body { font-size: 15px; }
    统一弹簧缓动曲线，按压带回弹手感。全部为新增 token，不改动既有 --color-*。
    ===================================================================== */
 :root {
-  /* 玻璃材质（亮色：柔白半透 + 高光描边） */
-  --glass-surface: rgba(255, 255, 255, 0.72);
-  --glass-surface-strong: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.85);
+  /* 玻璃材质（亮色）· 2026-12 升级为「暖纸面」
+     升级前 0.72 的不透明度让卡片透出底下 30% 的粉雾，卡片实际呈现为
+     「偏灰的粉白」；同时描边用的是纯白 rgba(255,255,255,.85) ——
+     白描边压在暖奶油底上几乎不可见，于是卡片既没有实色也没有边界，
+     只剩一层模糊的阴影撑着，全站因此显得「发灰发糊」。
+     现在：不透明度提到 0.92（保留极轻的透光感但不再是雾），
+     描边改用暖可可发丝线（与底色有色差才看得见边界）。 */
+  --glass-surface: rgba(255, 255, 255, 0.92);
+  --glass-surface-strong: rgba(255, 255, 255, 0.96);
+  --glass-border: rgba(122, 100, 98, 0.12);
   --glass-blur: blur(16px) saturate(180%);
+  /* 玻璃底座的「顶部内高光」与「1px 渐变发丝描边」三色（与 .love-card::after 同一套语言） */
+  --glass-hi: rgba(255, 255, 255, 0.9);
+  --glass-sheen-a: rgba(255, 255, 255, 0.9);
+  --glass-sheen-b: rgba(255, 111, 125, 0.22);
+  --glass-sheen-c: rgba(122, 100, 98, 0.10);
 
   /* 弹簧动效曲线（带过冲回弹 / 平滑阻尼） */
   --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -132,11 +194,47 @@ body { font-size: 15px; }
    - 命名对齐视觉规范；与既有 --glass-* / --shadow-glass-* 等价，向后兼容
    ===================================================================== */
 :root {
-  /* 模块语义色（时间轴 / 标签 / 状态） */
-  --color-semantic-anniv: var(--color-rose-deep);     /* 纪念日 #D88593 的语义出口 */
-  --color-semantic-diary: #5b8def;                     /* 日记蓝 */
-  --color-semantic-wish: #38bdf8;                      /* 愿望青 */
-  --color-semantic-conflict: #fb923c;                  /* 矛盾橙 */
+  /* —— 模块身份证色（Module Identity Accent）——
+     16 个模块各一束「身份光」。参照 Linear team color / Material 3 dynamic color：
+     翻到哪页，点缀光就换什么颜色，页面由此获得可识别的身份证。
+     选区方式：OKLCH 手工定调（色相绕开 85°~140° 黄绿死区，避免长成「荧光笔」），
+     再由脚本校验「亮底对比度 ≥ 2.6:1 / 暗底 ≥ 5:1」与两两 OKLab 可分辨度。
+     ⚠️ 只用于图形点缀（LED / 发丝线 / 分区标题前点 / 卡片 hover 描边 / 空态小心 / 图表色），
+     **绝不用作正文文字**：亮色档 2.6~3.6:1 只满足 WCAG 1.4.11 非文本图形的 3:1，
+     不满足正文 4.5:1。正文与图标仍走玫瑰系（--color-rose-text），品牌主旋律不被稀释。 */
+  --color-module-home: var(--color-rose); /* 首页 · 品牌主色，首页即主场 */
+  --color-module-anniversary: #d36e83; /* 纪念日 · 玫瑰粉 · 全站浪漫主旋律 */
+  --color-module-dateplan: #ce6a9e;   /* 约会 · 珊瑚玫红 · 比纪念日更热一档 */
+  --color-module-conflict: #e17728;   /* 矛盾 · 暖橙 · 沿承原语义色相 */
+  --color-module-message: #c58c1b;    /* 消息 · 琥珀金 · 未读的暖提醒 */
+  --color-module-account: #57a05b;    /* 记账 · 翡翠绿 · 钱与增长 */
+  --color-module-board: #41a67b;      /* 留言板 · 薄荷绿 · 日常轻留言 */
+  --color-module-footprint: #1da08c;  /* 足迹 · 青绿 · 地图与远方 */
+  --color-module-timeline: #0b9b9c;   /* 时间轴 · 青蓝 · 时间流动 */
+  --color-module-setting: #3c8db1;    /* 设置 · 石板蓝 · 全站最低彩度=最中性 */
+  --color-module-wish: #4693d5;       /* 愿望 · 天青 · 许愿的星蓝 */
+  --color-module-stats: #5780d7;      /* 我们的一年 · 靛蓝 · 数据与冷静 */
+  --color-module-diary: #7677dc;      /* 日记 · 蓝紫 · 夜里的私语 */
+  --color-module-todo: #9372d3;       /* 待办 · 紫罗兰 · 行动与专注 */
+  --color-module-quiz: #a96dc3;       /* 默契问答 · 紫 · 趣味与神秘 */
+  --color-module-album: #b666ac;      /* 相册 · 品红 · 照片的暖 */
+
+  /* 状态色 · 亮档（warn 临近到期 / overdue 逾期 / success 完成 / online 在线）。
+     引用一律走令牌、绝不再写字面 hex —— 暗色跟随由 html.dark 同名令牌自动完成。 */
+  --color-status-warn: #d98e3c;        /* 警示主色 · 温润琥珀（duesoon 数字文字） */
+  --color-status-warn-soft: #e8b06a;   /* 警示浅端（徽章渐变起点） */
+  --color-status-on-warn: #ffffff;     /* 琥珀徽章上的文字（暗档换深可可保对比） */
+  --color-status-overdue: #e0394f;     /* 逾期 lv3 / 危险深红（徽章渐变终点） */
+  --color-status-success: #2fb56a;     /* 完成 · 叶绿（目标达成文字 / 渐变终点） */
+  --color-status-success-hi: #43d17a;  /* 完成亮端（进度条渐变起点 / LED 指示灯） */
+  --color-status-online: var(--color-status-success-hi); /* 在线环（语义独立，将来可分色） */
+
+  /* 时间轴标签 / 图表沿用旧语义名，值统一指向身份证色 —— 全站一处调色，
+     不再出现「同一个日记蓝在两种场景是两个值」。 */
+  --color-semantic-anniv: var(--color-module-anniversary);
+  --color-semantic-diary: var(--color-module-diary);
+  --color-semantic-wish: var(--color-module-wish);
+  --color-semantic-conflict: var(--color-module-conflict);
 
   /* 收支语义（记账模块；收入色沿用既有 --color-income / --color-income-soft） */
   --color-expend: #f43f5e;
@@ -176,11 +274,24 @@ body { font-size: 15px; }
    不用于正文文字（保证 AA 对比不受影响）。参照 Linear team color / Material 3 dynamic color：
    翻到哪页，点缀光就换什么颜色，页面由此获得可识别的「身份证」。
    ===================================================================== */
-[data-module="diary"] { --module-accent: var(--color-semantic-diary); }
-[data-module="wish"] { --module-accent: var(--color-semantic-wish); }
-[data-module="conflict"] { --module-accent: var(--color-semantic-conflict); }
-[data-module="anniversary"],
-[data-module="dateplan"] { --module-accent: var(--color-semantic-anniv); }
+/* key 取自 AppShell 根节点的 :data-module（路由名小写），16 个模块全覆盖。
+   未命中（如隐藏的开发页）时回退到各自 --module-accent 的兜底值（多为品牌玫瑰）。 */
+[data-module='home']            { --module-accent: var(--color-module-home); }
+[data-module='anniversary']     { --module-accent: var(--color-module-anniversary); }
+[data-module='dateplan']        { --module-accent: var(--color-module-dateplan); }
+[data-module='conflict']        { --module-accent: var(--color-module-conflict); }
+[data-module='message']         { --module-accent: var(--color-module-message); }
+[data-module='account']         { --module-accent: var(--color-module-account); }
+[data-module='board']           { --module-accent: var(--color-module-board); }
+[data-module='footprint']       { --module-accent: var(--color-module-footprint); }
+[data-module='timeline']        { --module-accent: var(--color-module-timeline); }
+[data-module='setting']         { --module-accent: var(--color-module-setting); }
+[data-module='wish']            { --module-accent: var(--color-module-wish); }
+[data-module='stats']           { --module-accent: var(--color-module-stats); }
+[data-module='diary']           { --module-accent: var(--color-module-diary); }
+[data-module='todo']            { --module-accent: var(--color-module-todo); }
+[data-module='quiz']            { --module-accent: var(--color-module-quiz); }
+[data-module='album']           { --module-accent: var(--color-module-album); }
 
 /* =====================================================================
    分层景深（Layered Elevation）：surface → card → raised → overlay 四档。
@@ -190,13 +301,25 @@ body { font-size: 15px; }
    - 仅用既有品牌色（玫瑰/可可）做色温，不引入新色相。
    ===================================================================== */
 :root {
-  --elev-1: 0 1px 2px -1px rgba(122, 100, 98, 0.06);
-  --elev-2: 0 8px 24px -8px rgba(122, 100, 98, 0.12), 0 2px 6px -1px rgba(0, 0, 0, 0.03);
-  --elev-3: 0 18px 44px -10px rgba(255, 111, 125, 0.18), 0 6px 14px -2px rgba(0, 0, 0, 0.04);
-  --elev-4: 0 28px 64px -12px rgba(31, 41, 55, 0.22), 0 8px 20px -4px rgba(0, 0, 0, 0.06);
+  /* 景深体系 2026-12 收紧：升级前的阴影模糊半径大、扩散广（24~64px），
+     在浅色底上会糊成一团「灰雾」，反而降低了卡片的边界清晰度。
+     现在按「贴地 → 悬浮 → 浮层」三档收紧：起手更近、衰减更快，
+     并在每档都叠一道 1px 的暖色接触阴影，让卡片「落」在纸上而不是「飘」在雾里。 */
+  --elev-1: 0 1px 2px rgba(122, 100, 98, 0.08), 0 0 0 1px rgba(122, 100, 98, 0.04);
+  --elev-2: 0 1px 2px rgba(122, 100, 98, 0.06), 0 6px 16px -6px rgba(122, 100, 98, 0.14), 0 0 0 1px rgba(122, 100, 98, 0.05);
+  --elev-3: 0 2px 4px rgba(122, 100, 98, 0.06), 0 14px 32px -10px rgba(255, 111, 125, 0.22), 0 0 0 1px rgba(255, 111, 125, 0.10);
+  --elev-4: 0 4px 8px rgba(31, 41, 55, 0.06), 0 24px 56px -14px rgba(31, 41, 55, 0.24), 0 0 0 1px rgba(122, 100, 98, 0.06);
 }
 
-h1, h2, h3 { line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; }
+/* 标题阶梯（2026-12 新增）：此前 h1~h4 沿用浏览器默认字号（h1=32px / h2=24px / h3=18.72px /
+   h4=16px），与全站 13/14/15px 的正文之间没有经过设计的比例关系，且各页面常在 scoped 里
+   各自覆盖成 15~17px，导致「同样是卡片标题，有的页 15px 有的页 17px」。
+   现在把标题也纳入字号阶梯，与 --text-* 一一对应；页面若需特例仍可在 scoped 里覆盖。 */
+h1, h2, h3 { line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+h1 { font-size: var(--text-2xl); }
+h2 { font-size: var(--text-xl); }
+h3 { font-size: var(--text-lg); }
+h4 { font-size: var(--text-md); }
 
 /* ====================== 暗色模式：深可可暖夜 ====================== */
 html.dark {
@@ -215,22 +338,55 @@ html.dark {
   --color-cocoa: #b89a9e;
   --color-border: rgba(255, 255, 255, 0.09);
   --color-rose-soft: rgba(255, 111, 125, 0.16);
+  /* 模块身份证色 · 暗色档：统一提亮一档、彩度略降 —— 深底上「提亮」才是浮起线索
+     （实底阴影在深色下几乎不起作用）。对比度实测 ≥ 7.1:1，远高于图形 3:1 门槛。 */
+  --color-module-home: #ff6f7d;       /* 首页 */
+  --color-module-anniversary: #f2a0ae; /* 纪念日 */
+  --color-module-dateplan: #f09ac5;   /* 约会 */
+  --color-module-conflict: #ffab74;   /* 矛盾 */
+  --color-module-message: #ebb968;    /* 消息 */
+  --color-module-account: #8ace8c;    /* 记账 */
+  --color-module-board: #77d4a8;      /* 留言板 */
+  --color-module-footprint: #6cd1bd;  /* 足迹 */
+  --color-module-timeline: #66cccd;   /* 时间轴 */
+  --color-module-setting: #79bfe0;    /* 设置 */
+  --color-module-wish: #7ec4ff;       /* 愿望 */
+  --color-module-stats: #8ab2ff;      /* 我们的一年 */
+  --color-module-diary: #a6aaff;      /* 日记 */
+  --color-module-todo: #c4a5ff;       /* 待办 */
+  --color-module-quiz: #daa0f4;       /* 默契问答 */
+  --color-module-album: #e89add;      /* 相册 */
+  /* 状态色 · 暗色档：整体提亮一档，修复此前字面色不跟随暗色的缺陷。
+     对比度实测（on #2a2429）：warn 7.6 / success 7.4 / overdue 4.4 / hi 9.2，全过线。 */
+  --color-status-warn: #e9ab5e;
+  --color-status-warn-soft: #f2c07a;
+  --color-status-on-warn: #40300f;     /* 亮琥珀上白字掉到 2.0:1 → 深可可 ≈5.5:1 */
+  --color-status-overdue: #f0526a;
+  --color-status-success: #4ecb8b;
+  --color-status-success-hi: #63e0a0;
+  --color-status-online: var(--color-status-success-hi);
   --color-accent-soft: rgba(255, 111, 125, 0.16);
-  /* 暗色玻璃材质（深可可半透 + 微光描边） */
-  --glass-surface: rgba(36, 30, 30, 0.70);
-  --glass-surface-strong: rgba(36, 30, 30, 0.82);
+  /* 暗色玻璃材质（深可可半透 + 微光描边）· 2026-12 同步升级为纸面材质：
+     不透明度 0.70 → 0.88，与亮色档同理 —— 暗色下过度透明会让卡片融进背景，
+     层次全靠阴影，而深底阴影几乎不可见，于是整屏「糊成一片」。
+     提实底色 + 换成可见的微光描边，才是深色下建立层次的正解。 */
+  --glass-surface: rgba(42, 36, 41, 0.88);
+  --glass-surface-strong: rgba(42, 36, 41, 0.95);
   --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-hi: rgba(255, 255, 255, 0.06);
+  --glass-sheen-a: rgba(255, 255, 255, 0.14);
+  --glass-sheen-b: rgba(255, 111, 125, 0.20);
+  --glass-sheen-c: rgba(255, 255, 255, 0.04);
   --shadow-glass-md: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
   --shadow-glass-lg: 0 16px 40px -8px rgba(255, 111, 125, 0.28), 0 4px 12px -2px rgba(0, 0, 0, 0.4);
   /* 分层景深暗色版：深底阴影提升浮层对比（与浅色同档位语义对应） */
-  --elev-1: 0 1px 2px -1px rgba(0, 0, 0, 0.30);
-  --elev-2: 0 8px 24px -8px rgba(0, 0, 0, 0.50);
-  --elev-3: 0 18px 44px -10px rgba(255, 111, 125, 0.22), 0 6px 14px -2px rgba(0, 0, 0, 0.45);
-  --elev-4: 0 28px 64px -12px rgba(0, 0, 0, 0.65), 0 8px 20px -4px rgba(0, 0, 0, 0.50);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --elev-2: 0 1px 2px rgba(0, 0, 0, 0.30), 0 6px 16px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --elev-3: 0 2px 4px rgba(0, 0, 0, 0.30), 0 14px 32px -10px rgba(255, 111, 125, 0.24), 0 0 0 1px rgba(255, 111, 125, 0.14);
+  --elev-4: 0 4px 8px rgba(0, 0, 0, 0.35), 0 24px 56px -14px rgba(0, 0, 0, 0.70), 0 0 0 1px rgba(255, 255, 255, 0.06);
   background:
-    radial-gradient(at 10% 0%, rgba(225, 29, 72, 0.14) 0px, transparent 50%),
-    radial-gradient(at 90% 90%, rgba(120, 50, 70, 0.12) 0px, transparent 50%),
-    radial-gradient(130% 80% at 50% -12%, #2a2429 0%, var(--color-cream) 60%),
+    radial-gradient(120% 90% at 0% -10%, rgba(225, 29, 72, 0.10) 0px, transparent 55%),
+    radial-gradient(100% 80% at 100% 100%, rgba(120, 50, 70, 0.08) 0px, transparent 50%),
     var(--color-cream);
   color: var(--color-ink);
 }
@@ -262,25 +418,35 @@ html.dark {
 @keyframes img-fade { from { opacity: 0; } to { opacity: 1; } }
 .img-fade { animation: img-fade var(--dur-pop) var(--ease-love) both; }
 
-/* 卡片：半透明毛玻璃 + 弹簧悬浮（让全局 Aurora 光晕自然透出，消除纯白方块感） */
+/* ⚠️ 本文件不要手写 -webkit-backdrop-filter。
+   global.css 走 Tailwind v4 的 Lightning CSS 管线，它会对「标准属性 + 前缀属性」同值双写
+   做前缀归一化并去重；若标准属性写在前面，被去掉的恰恰是标准属性，只剩浏览器早已不支持的
+   -webkit- 前缀 —— 表现为玻璃模糊静默失效（Chrome 152 实测 getComputedStyle().backdropFilter
+   返回 none，而 CSS.supports('-webkit-backdrop-filter', ...) 为 false）。
+   SFC 的 <style scoped> 走 esbuild，不去重，所以同样的写法在那里安然无恙 —— 这个差异极易踩坑。
+   结论：只写标准属性，前缀交给管线按 targets 自动补。详见审计报告 P1。 */
+
+/* 卡片：纸面材质 + 弹簧悬浮。
+   2026-12 升级：padding 16→18px 贴合新的字号阶梯；hover 位移从 -4px 收敛到 -2px
+   （升级前每次划过卡片都整体上浮 4px 并放大 1.008，鼠标扫过列表时整列卡片此起彼伏地跳动，
+   视觉噪音大且显得廉价；现在改为「轻微抬升 + 描边转模块色」，克制但仍有反馈）。 */
 .love-card {
   position: relative; /* ::after 渐变 hairline 描边的定位基准（同时让卡片内 absolute 子元素锚定到卡片，符合预期） */
   background: var(--glass-surface);
   backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  padding: 16px;
-  /* 顶部内高光（不依赖 overflow:hidden，避免裁切卡片内浮层/角标）+ 玻璃悬浮阴影 */
-  box-shadow: var(--elev-2), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  padding: 18px;
+  /* 顶部内高光（不依赖 overflow:hidden，避免裁切卡片内浮层/角标）+ 纸面阴影 */
+  box-shadow: var(--elev-2), inset 0 1px 0 var(--glass-hi);
   transition: transform var(--dur-pop) var(--spring-smooth), box-shadow var(--dur-pop) var(--spring-smooth), border-color var(--dur-pop) var(--spring-smooth);
 }
 html:not(.reduce-motion) .love-card:hover {
-  transform: translateY(-4px) scale(1.008);
-  box-shadow: var(--elev-3), inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  border-color: color-mix(in srgb, var(--module-accent, var(--color-rose)) 28%, transparent);
+  transform: translateY(-2px);
+  box-shadow: var(--elev-3), inset 0 1px 0 var(--glass-hi);
+  border-color: color-mix(in srgb, var(--module-accent, var(--color-rose)) 32%, transparent);
 }
-.love-card:active { transform: scale(0.98); }
+.love-card:active { transform: scale(0.985); }
 /* 卡片被 TiltCard 包裹时，悬停位移完全交给外层 3D 倾斜接管：
    避免内层卡片的 translateY/scale 与外层 rotate 叠加 → 抖动 / 偏移过大。
    仅关 transform，保留阴影与描边变化作为悬停反馈。覆盖所有 TiltCard 内卡片
@@ -318,7 +484,6 @@ html.dark .love-card-pro::after {
 .love-card-pro {
   background: var(--glass-surface);
   backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   padding: 20px;
@@ -340,12 +505,43 @@ html:not(.reduce-motion) .love-card-pro:hover {
 }
 .love-card-pro:active { transform: scale(0.98); }
 
+/* =====================================================================
+   玻璃底座（统一卡片材质 · 路线图 02）
+   模块品牌条 / IndCard / 各页卡片共用一套材质，消除「首页透光 vs 内页发闷」
+   的割裂，让 Aurora 光晕在所有卡片下都能透出。
+   只提供材质（背景 / 模糊 / 描边 / 阴影），不提供位移与悬停 —— 悬停手感
+   由各容器自己决定，避免与 TiltCard 等外层 3D 倾斜打架。
+   圆角不在此设定：由使用方给（品牌条 radius-lg / 焦点卡 radius-xl）。
+   ===================================================================== */
+.glass-panel {
+  position: relative;
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--elev-2), inset 0 1px 0 var(--glass-hi);
+}
+/* 1px 渐变发丝描边：玻璃的白描边压在奶油底上几乎看不见，用「顶亮 → 底玫瑰」的
+   渐变外圈补回边界感（Stripe/Linear 手法，与 .love-card::after 同一套语言）。
+   只保留外圈 1px 环，不遮挡内容；pointer-events:none 不挡交互。 */
+.glass-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(165deg, var(--glass-sheen-a), var(--glass-sheen-b) 55%, var(--glass-sheen-c));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
 /* NaiveUI 浮层玻璃化：弹窗 / 抽屉 / 气泡透出底层柔光 */
 .n-modal .n-card,
 .n-drawer .n-drawer-content,
 .n-popover {
   backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 /* 按压回弹工具类（弹簧曲线 + 0.96 微缩），用于按钮 / 图标 / 可点卡片 */
@@ -353,9 +549,14 @@ html:not(.reduce-motion) .love-card-pro:hover {
 .press-spring:active { transform: scale(0.96); }
 
 /* 工程标签：等宽 + 大写 + 宽字距（保留作小标签样式，弱化工业感） */
+/* 分区 / 卡片标题标签（2026-12 提级）。
+   升级前是 0.72rem(11.5px) + ink-3（最弱一级文字色）—— 作为「分区标题」它比正文还小还淡，
+   15 个视图的分区标题因此几乎不构成层级，页面看起来是一堆同等重量的卡片。
+   现在提到 12px + ink-2：仍是全站最轻的一级标签，但终于比正文「更像标题」。
+   mono + 大写 + 字距这套「标签语言」是本项目的签名，予以保留。 */
 .ind-label {
-  font-family: var(--font-mono); font-size: 0.72rem; font-weight: 500;
-  letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-3);
+  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-2);
 }
 
 /* 柔和按钮（扁平，非物理按键）：凸起底 + hover 浅玫瑰底 + 按下微缩 */
@@ -366,12 +567,12 @@ html:not(.reduce-motion) .love-card-pro:hover {
   border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer;
   background: var(--color-surface); color: var(--color-ink);
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: transform var(--dur-micro) var(--fx-ease-back, cubic-bezier(0.34, 1.56, 0.64, 1)),
+  transition: transform var(--dur-micro) ease-out,
     box-shadow var(--dur-micro) var(--ease-love), background var(--dur-micro) var(--ease-love),
     color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love);
 }
 .ind-btn.w-full { width: 100%; }
-.ind-btn:hover { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
+.ind-btn:hover { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); transform: translateY(-1px); box-shadow: 0 4px 10px -4px rgba(255, 111, 125, 0.35); }
 .ind-btn:active { transform: scale(0.96); }
 .ind-btn-accent {
   background: var(--color-rose); color: var(--color-on-primary); border-color: var(--color-rose);
@@ -434,14 +635,16 @@ html:not(.reduce-motion) .love-card-pro:hover {
   padding: 8px 14px; border-radius: var(--radius-md); cursor: pointer; font-weight: 600;
   background: var(--color-surface); color: var(--color-ink);
   border: 1px solid var(--color-border);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .ind-pager .pg-btn:hover:not(:disabled) { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
 .ind-pager .pg-btn:active:not(:disabled) { transform: scale(0.98); }
 .ind-pager .pg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* Toast 统一动效：消息体入场「love pop」——轻微上移 + 回弹缩放，柔而不腻 */
-:global(.n-message-wrapper) {
+/* Toast 统一动效：消息体入场「love pop」——轻微上移 + 回弹缩放，柔而不腻。
+   修复：本文件非 scoped，:global() 不会被编译器转换、浏览器不认识 → 整条规则
+   自上线起被静默丢弃；裸写类名即全局生效。 */
+.n-message-wrapper {
   animation: toast-pop var(--dur-pop) cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes toast-pop {
@@ -449,17 +652,18 @@ html:not(.reduce-motion) .love-card-pro:hover {
   60%  { opacity: 1; transform: translateY(0) scale(1.03); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-.reduce-motion :global(.n-message-wrapper) { animation: none; }
+.reduce-motion .n-message-wrapper { animation: none; }
 
-/* 按类型点缀左侧色条，强化语义（保留 Naive 自带底色与图标） */
-:global(.n-message--success) { border-left: 3px solid #22c55e; }
-:global(.n-message--error)   { border-left: 3px solid #ef4444; }
-:global(.n-message--warning) { border-left: 3px solid #f59e0b; }
-:global(.n-message--info)    { border-left: 3px solid var(--color-cocoa); }
-.reduce-motion :global(.n-message--success),
-.reduce-motion :global(.n-message--error),
-.reduce-motion :global(.n-message--warning),
-.reduce-motion :global(.n-message--info) { border-left: none; }
+/* 按类型点缀左侧色条，强化语义（保留 Naive 自带底色与图标）；
+   同样从 :global() 包装改为裸类名（原写法从未生效）。 */
+.n-message--success { border-left: 3px solid var(--color-status-success); }
+.n-message--error   { border-left: 3px solid var(--color-status-overdue); }
+.n-message--warning { border-left: 3px solid var(--color-status-warn); }
+.n-message--info    { border-left: 3px solid var(--color-cocoa); }
+.reduce-motion .n-message--success,
+.reduce-motion .n-message--error,
+.reduce-motion .n-message--warning,
+.reduce-motion .n-message--info { border-left: none; }
 
 /* ====================== 路由过渡（页面入场淡入） ====================== */
 /* 页面转场：通过给路由视图包裹 keyed 容器 + Vue <transition>，每次导航重建该 div 触发
@@ -503,6 +707,15 @@ html:not(.reduce-motion) .love-card-pro:hover {
    排版工具层（taste-skill：层级 / 孤字 / 数字对齐）
    - 标题统一开启 text-wrap: balance，避免末行孤字；正文 pretty
    - 数据界面数字用等宽数字（tabular-nums），跳动时不抖动、列对齐
+
+   ⚠️ tabular-nums 的实测结论（2026-09-21，避免后人重复"全站铺开"）：
+   本机字体栈（Segoe UI / 微软雅黑 / Noto Sans SC）的数字**没有成比例字形**，
+   normal / tabular-nums / proportional-nums 三态实测字符宽度完全一致
+   （charDiff = 0，阳性对照 Georgia = 1.578 证明测量法有效）。
+   即：**Windows 上 tabular-nums 无视觉差异**，此处保留属**跨平台保险** ——
+   macOS / iOS 的 SF Pro 数字为成比例字形，位数不变而取值变化时整串会变宽。
+   因此无需全站铺开：NumberRoll 组件已自带；.tnum / .num-display 供按需取用；
+   mono 字体（--font-mono）天然等宽，无需再声明。
    ===================================================================== */
 :where(h1, h2, h3, h4) { text-wrap: balance; }
 h4 { line-height: 1.35; font-weight: 600; letter-spacing: -0.005em; }
@@ -581,3 +794,105 @@ html.dark .hairline { border-top-color: rgba(255, 255, 255, 0.07); }
 }
 .card-dot--accent { background: var(--color-rose); }
 .card-dot--muted  { background: var(--color-ink-3); }
+
+/* ===== 全站输入框统一：naive NInput → 悬浮玫瑰风（与 LoveInput 登录页风格一致） ===== */
+.n-input {
+  --n-height: 46px !important;
+  --n-border-radius: 12px !important;
+  --n-color: var(--color-surface-2) !important;
+  --n-color-focus: var(--color-surface-glass) !important;
+  --n-border: 1px solid transparent !important;
+  --n-border-hover: 1px solid color-mix(in srgb, var(--color-rose) 42%, transparent) !important;
+  --n-border-focus: 1px solid var(--color-rose) !important;
+  --n-box-shadow-focus: 0 0 0 4px var(--color-rose-soft), 0 6px 18px -6px rgba(255, 111, 125, 0.35) !important;
+  --n-placeholder-color: var(--color-ink-3) !important;
+  --n-text-color: var(--color-ink) !important;
+  --n-font-size: 14px !important;
+  transition: box-shadow var(--dur-micro) var(--ease-love), background-color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love);
+}
+html:not(.reduce-motion) .n-input.n-input--focus { transform: translateY(-2px); }
+.n-input:focus-within {
+  background: var(--color-surface-glass) !important;
+  box-shadow: 0 0 0 4px var(--color-rose-soft), 0 6px 18px -6px rgba(255, 111, 125, 0.35) !important;
+}
+html:not(.reduce-motion) .n-input:focus-within { transform: translateY(-2px); }
+.n-input.n-input--textarea { --n-height: auto !important; }
+/* ===== 全站按钮统一：恢复「主 / 次 / 文字」三级层级（2026-12 改） =====
+   升级前的规则把 primary 与 default **都**强制成同一副「透明底 + 2px 玫瑰描边」的胶囊：
+   ① 层级消失 —— 一个页面上「提交」和「取消」长得一模一样，用户无法判断哪个是主操作；
+   ② hover 时字色硬编码 #fff，落在玫瑰渐变上对比度仅 2.68:1，不达 AA —— 而项目明明
+      已经为此专门定义了 --color-on-primary(#2b1416，实测 5.30~8.04:1)，此处却没用；
+   ③ 满屏 !important 让任何页面都无法按场景覆盖。
+   现在：primary = 实心渐变（唯一的主操作）、default = 纸面描边（次操作）、
+   ghost/tertiary/quaternary = 纯文字（弱操作），三级一眼可分。
+   圆角从 999px 胶囊收敛到 12px：全站胶囊按钮 + 胶囊徽章 + 圆角卡片混在一起时，
+   「什么都能点、什么都不是重点」，圆角通胀本身也是廉价感的来源之一。 */
+.n-button {
+  --n-border-radius: 12px !important;
+  border-radius: 12px !important;
+  font-weight: 600;
+  transition: transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love), background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love) !important;
+}
+html:not(.reduce-motion) .n-button:not(:disabled):hover { transform: translateY(-1px); }
+html:not(.reduce-motion) .n-button:not(:disabled):active { transform: scale(0.97); }
+
+/* 一级 · 主操作：实心品牌渐变。字色走 --color-on-primary（AA 达标），绝不用 #fff */
+.n-button--primary-type {
+  background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%) !important;
+  border: 1px solid transparent !important;
+  color: var(--color-on-primary) !important;
+  box-shadow: 0 1px 2px rgba(122, 100, 98, 0.12), 0 6px 16px -6px rgba(255, 111, 125, 0.45) !important;
+}
+.n-button--primary-type:not(:disabled):hover {
+  background: linear-gradient(135deg, var(--color-rose-hover) 0%, var(--color-rose) 100%) !important;
+  color: var(--color-on-primary) !important;
+  box-shadow: 0 2px 4px rgba(122, 100, 98, 0.12), 0 10px 24px -8px rgba(255, 111, 125, 0.55) !important;
+}
+
+/* 二级 · 次操作：纸面底 + 发丝描边，hover 才转玫瑰 */
+.n-button--default-type {
+  background: var(--color-surface) !important;
+  border: 1px solid var(--color-border) !important;
+  color: var(--color-ink) !important;
+  box-shadow: var(--elev-1) !important;
+}
+.n-button--default-type:not(:disabled):hover {
+  background: var(--color-surface) !important;
+  border-color: color-mix(in srgb, var(--color-rose) 45%, transparent) !important;
+  color: var(--color-rose-text) !important;
+  box-shadow: var(--elev-2) !important;
+}
+
+/* 危险操作：保留语义红，但同样给足对比度 */
+.n-button--error-type:not(:disabled):hover {
+  box-shadow: 0 6px 14px -4px rgba(229, 90, 104, 0.4);
+}
+/* 文字类按钮（ghost/quaternary/tertiary）hover 统一玫瑰文字 */
+.n-button--ghost-type:not(:disabled):hover,
+.n-button--quaternary-type:not(:disabled):hover,
+.n-button--tertiary-type:not(:disabled):hover {
+  color: var(--color-rose-text) !important;
+}
+
+/* ===== 全站输入控件统一：NSelect / NInputNumber / NDatePicker → 悬浮玫瑰风 ===== */
+.n-base-selection, .n-input-number {
+  border-radius: 12px !important;
+  --n-border-radius: 12px !important;
+  --n-color: var(--color-surface-2) !important;
+  --n-color-focus: var(--color-surface-glass) !important;
+  --n-border: 1px solid transparent !important;
+  --n-border-hover: 1px solid color-mix(in srgb, var(--color-rose) 42%, transparent) !important;
+  --n-border-focus: 1px solid var(--color-rose) !important;
+  --n-placeholder-color: var(--color-ink-3) !important;
+  --n-text-color: var(--color-ink) !important;
+  transition: box-shadow var(--dur-micro) var(--ease-love), background-color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love) !important;
+}
+.n-base-selection { background: var(--color-surface-2) !important; }
+.n-input-number { border-radius: 12px !important; }
+.n-base-selection:focus-within, .n-input-number:focus-within {
+  background: var(--color-surface-glass) !important;
+  box-shadow: 0 0 0 4px var(--color-rose-soft), 0 6px 18px -6px rgba(255, 111, 125, 0.35) !important;
+}
+html:not(.reduce-motion) .n-base-selection:focus-within, html:not(.reduce-motion) .n-input-number:focus-within {
+  transform: translateY(-2px);
+}

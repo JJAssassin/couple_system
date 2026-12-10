@@ -6,12 +6,11 @@
       <RouteProgress />
     </teleport>
 
-    <!-- 桌面 / 平板：常驻侧边栏 -->
-    <Sidebar
-      v-if="!isMobile()"
-      class="shell-side"
-      :collapsed="isTablet"
-    />
+    <!-- 桌面 / 平板：常驻浮动侧栏。占位槽固定为「收起宽度」，侧栏本体的展开浮层不占位，
+         因此悬停展开时内容区不会回流。无悬停能力的设备（触摸平板）常驻展开，占位槽同步加宽。 -->
+    <div v-if="!isMobile()" class="side-slot" :class="{ 'side-slot-open': !canHover }">
+      <Sidebar class="shell-side" :collapsed="canHover" />
+    </div>
 
     <!-- 移动端：汉堡抽屉 -->
     <teleport to="body">
@@ -100,6 +99,7 @@ import PageTransition from '@/components/Common/PageTransition.vue';
 import AuroraBackdrop from '@/components/Common/AuroraBackdrop.vue';
 import RouteProgress from '@/components/Common/RouteProgress.vue';
 import { prefetchRoutes } from '@/router';
+import { titleForPath } from '@/config/nav';
 import { HamburgerIcon } from '@/interactions';
 import { isMobile, useDevice } from '@/composables/useDevice';
 import { useAuthStore } from '@/store/authStore';
@@ -148,14 +148,14 @@ const tabItems = [
   { to: '/quiz', label: '默契', icon: Sparkles },
 ];
 
-/* 平板断点：768–1023 收起为图标栏 */
-const isTablet = ref(false);
-function evalTablet() {
-  isTablet.value = window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches;
-}
+/* 浮动侧栏：有悬停能力（鼠标 / 触控板）→ 默认收起 72px、悬停展开 240px；
+   无悬停能力（触摸平板）→ 无法悬停，常驻展开，占位槽同步加宽。 */
+const canHover = ref(
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(hover: hover)').matches
+    : true,
+);
 onMounted(() => {
-  evalTablet();
-  window.addEventListener('resize', evalTablet);
   if (!partner.status) partner.load();
   // 首屏后空闲预取所有页面 chunk，消除点击导航的等待感
   prefetchRoutes();
@@ -165,14 +165,17 @@ onMounted(() => {
 });
 onUnmounted(() => {
   if (scrollHideTimer) window.clearTimeout(scrollHideTimer);
-  window.removeEventListener('resize', evalTablet);
   removeRouteFocus();
 });
 
 /* 离线数据预取：核心模块读接口（GET），供 SW 缓存；失败静默忽略 */
 function prefetchData() {
   if (!('caches' in window) || !auth.accessToken) return;
-  const year = new Date().getFullYear();
+  const now = new Date();
+  const year = now.getFullYear();
+  // 2026-12 修正：原先写死 `month=8`（魔法数字），永远预取 8 月的账目 ——
+  // 非 8 月时这是一次注定拿不到数据的无效请求，还污染 SW 缓存。改为当前年月。
+  const month = now.getMonth() + 1;
   const urls = [
     '/api/home/dashboard',
     '/api/home/loveinfo',
@@ -180,7 +183,7 @@ function prefetchData() {
     '/api/album/list?page=1&pageSize=5',
     '/api/anniversary/list?page=1&pageSize=50',
     '/api/timeline/list',
-    `/api/account/list?year=${year}&month=8`,
+    `/api/account/list?year=${year}&month=${month}`,
   ];
   const h = { Authorization: `Bearer ${auth.accessToken}` };
   const run = () => urls.forEach((u) => fetch(u, { headers: h }).catch(() => {}));
@@ -191,16 +194,12 @@ function prefetchData() {
   }
 }
 
-/* 面包屑当前页标题（与 Sidebar 导航项对应） */
-const TITLE_MAP: Record<string, string> = {
-  home: '首页', timeline: '时间轴', diary: '日记', wish: '愿望', todo: '待办', board: '留言板', quiz: '默契问答', album: '相册',
-  conflict: '矛盾', account: '记账', dateplan: '约会',
-  footprint: '足迹', anniversary: '纪念日', message: '消息', setting: '设置', stats: '我们的一年',
-};
-const currentTitle = computed(() => {
-  const name = (route.name as string) || (route.path.split('/')[1] || '');
-  return TITLE_MAP[name] || '';
-});
+/* 面包屑当前页标题：与侧栏共用 config/nav.ts 的单一映射（2026-12 收敛）。
+   此前这里另有一份 TITLE_MAP，键是小写 route.name（home / dateplan…），
+   而 route.name 实际是 PascalCase（Home / DatePlan）—— 键永远对不上，
+   currentTitle 恒为 ''，面包屑里的「当前页」从未渲染过（移动端 CSS 早已把它
+   display:none，所以长期没人发现）。现在直接按 route.path 查表，无大小写陷阱。 */
+const currentTitle = computed(() => titleForPath(route.path));
 
 /* 双人头像 */
 const meAvatar = computed(() => auth.profile?.avatar || '');
@@ -223,7 +222,11 @@ function goSetting() {
 /* 固定为视口高度，内容区在内部滚动（iOS 独立模式 body 滚动不可靠，
    必须内部滚动容器，否则超出视口的内容不可达 / 被 Home Indicator 遮挡） */
 .shell { display: flex; height: 100dvh; background: transparent; }
-.shell-side { flex: 0 0 auto; }
+/* 浮动侧栏占位槽：固定为「16 边距 + 72 收起宽 + 16 间距」= 104px。
+   侧栏本体是 fixed 浮层、不参与布局，所以悬停展开时内容区不回流。 */
+.side-slot { flex: 0 0 104px; }
+/* 触摸设备无法悬停 → 侧栏常驻展开，占位槽同步为「16 + 240 + 16」= 272px */
+.side-slot-open { flex: 0 0 272px; }
 .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 
 /* 顶部磨砂条 */
@@ -236,17 +239,32 @@ function goSetting() {
   padding: 0 24px;
   padding-top: calc(0px + env(safe-area-inset-top));
   background: color-mix(in srgb, var(--color-surface) 78%, transparent);
-  backdrop-filter: saturate(180%) blur(12px);
   -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
   border-bottom: 1px solid var(--color-border);
+}
+/* 顶栏底缘的身份发丝线：翻页时这一条 1px 会换色 —— 全站最轻的「你到了哪一页」提示。
+   压在 border-bottom 之上、只 30% 混合，任何模块色都不会显得抢眼。 */
+.topbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: color-mix(in srgb, var(--module-accent, var(--color-rose)) 30%, transparent);
+  transition: background-color 260ms var(--ease-love);
+  pointer-events: none;
 }
 .crumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .crumb-root { font-size: 13px; color: var(--color-ink-3); white-space: nowrap; }
 .crumb-sep { color: var(--color-ink-3); flex: 0 0 auto; }
 .crumb-cur { font-size: 15px; font-weight: 600; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 当前页标题前的 7px 身份方点（沿用全站 .card-dot 的语汇与尺寸，圆角 2px 与方点一致） */
+.crumb-cur::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 2px;
+  background: var(--module-accent, var(--color-rose));
+  margin-right: 8px; vertical-align: 1px; flex: 0 0 auto;
+}
 
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .tb-icon {
+  position: relative;
   display: inline-flex; align-items: center; justify-content: center;
   width: 38px; height: 38px; border-radius: 10px; cursor: pointer;
   border: 1px solid transparent; background: transparent; color: var(--color-ink-2);
@@ -254,10 +272,12 @@ function goSetting() {
     color var(--dur-micro) var(--ease-love), background var(--dur-micro) var(--ease-love);
 }
 .tb-icon:active { transform: scale(0.96); }
+.tb-icon::before { content: ''; position: absolute; inset: -4px; border-radius: inherit; }
 .tb-icon:hover { color: var(--color-rose-text); background: var(--color-rose-soft); }
 .tb-logout:hover { color: var(--color-rose-text); }
 
-.avatars { display: flex; align-items: center; cursor: pointer; }
+.avatars { position: relative; display: flex; align-items: center; cursor: pointer; }
+.avatars::before { content: ''; position: absolute; inset: -5px; border-radius: inherit; }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
   font-size: 13px; font-weight: 600; color: var(--color-on-primary); overflow: hidden;
@@ -266,33 +286,37 @@ function goSetting() {
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar-mate { margin-left: -10px; background: linear-gradient(135deg, var(--color-cocoa), var(--color-ink-2)); }
-.avatar-mate.online { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px #43d17a; }
+.avatar-mate.online { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-status-online); }
 
 /* 内容区内部滚动：min-height:0 允许在 flex 列中收缩并出现滚动条；
    -webkit-overflow-scrolling 提供 iOS 惯性滚动；overscroll-behavior 防止滚动链抖动。
    满宽滚动（不居中），使滚动条贴视口右缘；视觉居中列由内层 .page-wrap 负责。 */
 .content {
   flex: 1; width: 100%;
-  padding: 32px 24px 48px;
+  /* 上内边距走令牌：页内吸顶元素要用 top: calc(-1 * var(--content-pad-top)) 抵消它，
+     才能贴到顶栏下沿（Chrome 的 sticky 约束基准是内容盒，见 global.css 该令牌注释） */
+  padding: var(--content-pad-top) 24px 48px;
   min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
 @media (max-width: 767px) {
   .topbar { padding: calc(0px + env(safe-area-inset-top)) 14px 0; gap: 10px; }
   /* 移动端：底部预留 TabBar(58px) + iOS 底部安全区，确保最后一块内容可滚到、不被遮挡 */
-  .content { padding: 20px 16px; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .content { padding: var(--content-pad-top) 16px; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .crumb-root { display: none; }
   .crumb-cur { display: none; }
   .tb-right { gap: 6px; }
   .avatar { width: 30px; height: 30px; font-size: 12px; }
   .avatar-mate { margin-left: -8px; }
-  .avatar-mate.online { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3.5px #43d17a; }
+  .avatar-mate.online { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3.5px var(--color-status-online); }
 }
 
 /* 移动端抽屉 */
 .drawer-mask { position: fixed; inset: 0; z-index: 70; background: rgba(31, 41, 55, 0.4); }
+/* 抽屉同为浮动面板形态：外层让出 16px 边距（16 + 240 + 16 = 272），
+   投影由 Sidebar 自身的浮动阴影承担，故此处不再叠加 */
 .drawer {
-  position: fixed; top: 0; left: 0; bottom: 0; z-index: 71; width: 248px;
-  box-shadow: 8px 0 28px rgba(31, 41, 55, 0.18);
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 71;
+  width: 272px; padding: 16px; box-sizing: border-box;
 }
 
 /* 移动端底部 TabBar */
@@ -301,8 +325,8 @@ function goSetting() {
   display: flex; align-items: stretch; justify-content: space-around;
   height: 58px; padding-bottom: calc(0px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--color-surface) 88%, transparent);
-  backdrop-filter: saturate(180%) blur(12px);
   -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
   border-top: 1px solid var(--color-border);
 }
 .tab {
@@ -311,6 +335,14 @@ function goSetting() {
   font-size: 11px; padding: 4px 0; transition: color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--fx-ease-back, cubic-bezier(0.34, 1.56, 0.64, 1));
 }
 .tab.router-link-active { color: var(--color-rose-text); }
+/* 移动端激活 Tab 的顶部 2px 身份指示条（桌面的 3px 侧条在这里的等价物） */
+.tab { position: relative; }
+.tab.router-link-active::before {
+  content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 22px; height: 2px; border-radius: 0 0 2px 2px;
+  background: var(--module-accent, var(--color-rose));
+  transition: background-color 260ms var(--ease-love);
+}
 .tab:active { transform: scale(0.96); }
 .tab-lbl { line-height: 1; }
 .drawer-fade-enter-active, .drawer-fade-leave-active { transition: opacity var(--dur-pop) var(--ease-love); }

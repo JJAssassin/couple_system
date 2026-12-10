@@ -1,11 +1,7 @@
 <template>
   <div class="stats" ref="container">
     <!-- 品牌条 -->
-    <div class="brand">
-      <IpIcon name="module_stats" :size="28" class="brand-icon" alt="年度数据" />
-      <h1 class="ind-label">STATS · 年度数据</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_stats" label="STATS · 年度数据" alt="年度数据" status="已同步" compact />
 
     <!-- 年度切换 + 主题标题 -->
     <header class="yr-head">
@@ -16,6 +12,9 @@
       </div>
       <button class="yr-nav uvi-jelly" aria-label="下一年" :disabled="!report || report.year >= currentYear" @click="shiftYear(1)">›</button>
     </header>
+
+    <!-- 阶段三 4.3：关系健康度趋势（只给趋势，不给分数） -->
+    <HealthTrendPanel />
 
     <!-- 骨架 / 空 -->
     <template v-if="!report">
@@ -34,15 +33,20 @@
       <!-- 数字卡片：内容产出 -->
       <section class="block">
         <IndSectionTitle label="我们的痕迹" :led="true" />
-        <div class="cards">
-          <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.diaryCount" /></div><div class="lbl">篇日记 · 平均心情 <NumberRoll :value="report.avgMood" :decimals="1" /> 分</div></div>
+        <!-- 3 组 × 3 张：宽度即权重。每组首张为主卡（更大数字 + 品牌微光底 + 左侧色条），
+             另两张为次卡。9 = 3×3 整除，同时消除了原先 4+4+1 的行尾孤卡。 -->
+        <div class="cards traces">
+          <!-- 记录 · 我们留下了什么 -->
+          <div class="card is-key uvi-card3d"><div class="num"><NumberRoll :value="report.diaryCount" /></div><div class="lbl">篇日记 · 平均心情 <NumberRoll :value="report.avgMood" :decimals="1" /> 分</div></div>
           <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.imageCount" /></div><div class="lbl">张照片定格瞬间</div></div>
-          <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.wishDone" />/<NumberRoll :value="report.wishCreated" /></div><div class="lbl">愿望达成</div></div>
-          <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.quizRounds" /></div><div class="lbl">轮默契问答 · 默契率 <NumberRoll :value="report.matchRate" />%</div></div>
           <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.boardCount" /></div><div class="lbl">条留言悄悄话</div></div>
-          <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.footprintCount" /></div><div class="lbl">个小确幸足迹</div></div>
+          <!-- 一起做 · 计划里的事做成了吗 -->
+          <div class="card is-key uvi-card3d"><div class="num"><NumberRoll :value="report.wishDone" />/<NumberRoll :value="report.wishCreated" /></div><div class="lbl">愿望达成</div></div>
           <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.dateCompleted" />/<NumberRoll :value="report.dateCount" /></div><div class="lbl">次约会成行</div></div>
           <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.todoDone" /></div><div class="lbl">件待办完成</div></div>
+          <!-- 心动 · 那些没法计划的瞬间 -->
+          <div class="card is-key uvi-card3d"><div class="num"><NumberRoll :value="report.quizRounds" /></div><div class="lbl">轮默契问答 · 默契率 <NumberRoll :value="report.matchRate" />%</div></div>
+          <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.footprintCount" /></div><div class="lbl">个小确幸足迹</div></div>
           <div class="card uvi-card3d"><div class="num"><NumberRoll :value="report.conflictResolved" />/<NumberRoll :value="report.conflictCount" /></div><div class="lbl">次矛盾已和解</div></div>
         </div>
       </section>
@@ -156,8 +160,8 @@ import CoupleSummaryPoster from '@/components/Common/CoupleSummaryPoster.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
+import HealthTrendPanel from '@/components/Common/HealthTrendPanel.vue';
 import GlowButton from '@/components/Common/GlowButton.vue';
 import { NumberRoll } from '@/interactions';
 import { fetchYearReport, fetchMoodCalendar, type YearReport, type MoodCalendar } from '@/api/stats';
@@ -414,34 +418,23 @@ function moodColor(score?: number): string {
 </script>
 
 <style scoped>
-.stats { max-width: 720px; margin: 0 auto; padding: 4px 0 24px; }
+.stats { max-width: var(--container-narrow); margin: 0 auto; padding: 4px 0 24px; }
 
 /* 品牌条 */
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 12px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500; color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.brand { --brand-mb: 12px; }
 
 .yr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .yr-nav {
-  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--color-border);
+  position: relative; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--color-border);
   background: var(--color-surface); color: var(--color-ink-2); font-size: 20px; cursor: pointer;
   transition: transform var(--dur-pop) var(--ease-love);
 }
+.yr-nav::before { content: ''; position: absolute; inset: -4px; border-radius: inherit; }
 .yr-nav:hover:not(:disabled) { color: var(--color-rose-text); border-color: var(--color-rose); }
 .yr-nav:disabled { opacity: 0.3; cursor: default; }
 .yr-title-wrap { text-align: center; }
 .yr-title { margin: 0; font-size: 22px; font-weight: 800; color: var(--color-ink); }
-.yr-sub { font-size: 12px; color: var(--color-ink-3); margin-top: 2px; }
+.yr-sub { font-size: var(--text-xs); color: var(--color-ink-3); margin-top: 2px; }
 
 .block { margin: 24px 0; }
 
@@ -461,7 +454,7 @@ function moodColor(score?: number): string {
   32% { transform: scale(1); }
 }
 .hero-unit { font-size: 20px; margin-left: 6px; color: var(--color-ink-2); }
-.hero-txt { position: relative; margin-top: 10px; font-size: 13px; color: var(--color-ink-2); }
+.hero-txt { position: relative; margin-top: 10px; font-size: var(--text-sm); color: var(--color-ink-2); }
 /* 主行动按钮改用 GlowButton 组件（流动渐变描边 + 高光扫过，见模板） */
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -471,26 +464,43 @@ function moodColor(score?: number): string {
   display: flex; flex-direction: column; gap: 4px;
   transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love);
 }
-.card:hover { box-shadow: 0 4px 12px rgba(31, 41, 55, 0.06), 0 18px 44px -12px rgba(122, 100, 98, 0.22); border-color: var(--color-rose-soft); }
-.num { font-size: 24px; font-weight: 800; color: var(--color-ink); }
-.num.inc { color: #16a34a; }
-.num.exp { color: #dc2626; }
+.card:hover { box-shadow: var(--elev-3); border-color: var(--color-rose-soft); }
+.num { font-size: 24px; font-weight: 800; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.num.inc { color: var(--color-income-deep); }
+.num.exp { color: var(--color-expend); }
 .num.bal { color: var(--color-rose-text); }
-.lbl { font-size: 12px; color: var(--color-ink-3); }
+.lbl { font-size: var(--text-xs); color: var(--color-ink-3); }
+
+/* —— 「我们的痕迹」：9 张卡从此前「完全同形平铺」改为 3 组 × 3 张的有主次布局 ——
+   宽度即权重：不等宽轨道让每组首张卡在版面上占主导，再叠加更大数字 +
+   品牌微光底 + 左侧渐变色条，形成清晰的「主卡 → 次卡」两级层次。 */
+.cards.traces { grid-template-columns: 1.55fr 1fr 1fr; }
+.traces .card { position: relative; justify-content: center; padding: 14px 16px; overflow: hidden; }
+.traces .num { font-size: 22px; }
+.traces .is-key {
+  padding: 18px 20px;
+  background: linear-gradient(135deg, var(--color-rose-soft) 0%, var(--color-surface) 58%);
+  border-color: var(--color-rose-soft);
+}
+.traces .is-key::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: linear-gradient(180deg, var(--color-rose) 0%, var(--color-rose-deep) 100%);
+}
+.traces .is-key .num { font-size: 32px; letter-spacing: -0.02em; }
 
 .chart-card {
   margin-top: 16px; background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-md); padding: 16px;
 }
-.chart-title { font-size: 13px; font-weight: 600; color: var(--color-ink-2); margin-bottom: 8px; }
+.chart-title { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); margin-bottom: 8px; }
 
 .ann-list { display: flex; flex-direction: column; gap: 8px; }
 .ann-item {
   display: flex; align-items: center; gap: 10px; background: var(--color-surface);
   border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px 16px;
 }
-.ann-name { font-size: 14px; font-weight: 600; color: var(--color-ink); }
-.ann-date { margin-left: auto; font-size: 12px; color: var(--color-ink-3); }
+.ann-name { font-size: var(--text-base); font-weight: 600; color: var(--color-ink); }
+.ann-date { margin-left: auto; font-size: var(--text-xs); color: var(--color-ink-3); }
 
 /* 关系里程碑竖向时间轴 */
 .milestone-tl { position: relative; margin-left: 6px; padding-left: 24px; }
@@ -499,17 +509,17 @@ function moodColor(score?: number): string {
 html:not(.reduce-motion) .ms-item:hover { transform: translateY(-2px); box-shadow: var(--elev-3); }
 .ms-dot { position: absolute; left: -22px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; border-radius: 50%; background: var(--color-surface); border: 2px solid var(--color-rose); display: grid; place-items: center; font-size: 7px; }
 .ms-body { display: flex; flex-direction: column; gap: 1px; }
-.ms-name { font-size: 14px; font-weight: 600; color: var(--color-ink); }
-.ms-date { font-size: 12px; color: var(--color-ink-3); font-family: var(--font-mono); }
+.ms-name { font-size: var(--text-base); font-weight: 600; color: var(--color-ink); }
+.ms-date { font-size: var(--text-xs); color: var(--color-ink-3); font-family: var(--font-mono); }
 
 .skeleton { height: 96px; background: linear-gradient(90deg, var(--color-ink-soft) 25%, var(--color-surface-2) 50%, var(--color-ink-soft) 75%); background-size: 200% 100%; animation: sk 1.4s infinite; }
 @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-:global(.reduce-motion) .skeleton { animation: none; }
+:global(.reduce-motion .skeleton) { animation: none; }
 
 /* 年度默契双仪表 */
 .gauge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .gauge-card { display: flex; flex-direction: column; align-items: center; }
-.gauge-sub { font-size: 11px; color: var(--color-ink-3); margin-top: -6px; text-align: center; }
+.gauge-sub { font-size: var(--text-2xs); color: var(--color-ink-3); margin-top: -6px; text-align: center; }
 
 /* 年度心情日历热力图（GitHub 式 53×7 网格） */
 .heatmap-card { padding: 16px; }
@@ -517,7 +527,7 @@ html:not(.reduce-motion) .ms-item:hover { transform: translateY(-2px); box-shado
 .hm-month-row { display: flex; margin-bottom: 4px; }
 .hm-corner { flex: 0 0 18px; width: 18px; margin-right: 6px; }
 .hm-months { display: grid; grid-template-columns: repeat(53, 11px); gap: 3px; }
-.hm-month { font-size: 10px; color: var(--color-ink-3); white-space: nowrap; }
+.hm-month { font-size: var(--text-2xs); color: var(--color-ink-3); white-space: nowrap; }
 .hm-body { display: flex; gap: 6px; }
 .hm-weekdays { display: grid; grid-template-rows: repeat(7, 11px); gap: 3px; width: 18px; flex: 0 0 18px; }
 .hm-weekdays span { font-size: 9px; color: var(--color-ink-3); line-height: 11px; text-align: right; padding-right: 2px; }
@@ -525,7 +535,7 @@ html:not(.reduce-motion) .ms-item:hover { transform: translateY(-2px); box-shado
 .hcell { width: 11px; height: 11px; border-radius: 3px; background: var(--color-surface-2); transition: transform var(--dur-pop) var(--ease-love); }
 html:not(.reduce-motion) .hcell:hover { transform: scale(1.35); }
 .hcell.empty { background: var(--color-surface-2); }
-.hm-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 11px; color: var(--color-ink-3); }
+.hm-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: var(--text-2xs); color: var(--color-ink-3); }
 .hm-legend .hcell { width: 11px; height: 11px; }
 .hm-legend-txt { margin: 0 2px; }
 .hm-count { margin-left: auto; }
@@ -535,14 +545,22 @@ html:not(.reduce-motion) .hcell:hover { transform: scale(1.35); }
 }
 
 @media (max-width: 767px) {
-  .brand { padding: 10px 16px; margin-bottom: 10px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  .brand { --brand-mb: 10px; }
+  
+  
   .yr-title { font-size: 19px; }
   .hero { padding: 24px 16px; }
   .hero-num { font-size: 40px; }
   .hero-unit { font-size: 17px; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  /* 窄屏主卡整行独占，组内「主 → 次」的主次关系得以保留 */
+  .cards.traces { grid-template-columns: 1fr 1fr; }
+  .traces .is-key { grid-column: 1 / -1; }
+  .traces .is-key .num { font-size: 28px; }
   .block { margin: 16px 0; }
+}
+
+@media (max-width: 419px) {
+  .cards.traces { grid-template-columns: 1fr; }
 }
 </style>

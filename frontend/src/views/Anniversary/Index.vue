@@ -2,11 +2,7 @@
   <IndSkeleton v-if="loading" variant="grid" :rows="6" :columns="3" />
   <div v-else class="anniv-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_anniversary" :size="28" class="brand-icon" alt="纪念日" />
-      <h1 class="ind-label">ANNIVERSARY · 纪念日</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_anniversary" label="ANNIVERSARY · 纪念日" alt="纪念日" status="已同步" compact class="block" />
 
     <!-- 顶部「下一个重要的日子」英雄卡 -->
     <section v-if="hero" class="block hero" :class="{ today: heroToday }">
@@ -56,7 +52,10 @@
 
     <section class="block head-row">
       <IndSectionTitle label="我们的重要日子" :led="true" />
-      <button class="add-btn uvi-glow-border" v-press-bounce @click="openCreate">＋ 新增纪念日</button>
+      <div class="head-actions">
+        <TypewriterButton label="导出日历" @click="exportIcs" />
+        <TypewriterButton label="新增纪念日" @click="openCreate" />
+      </div>
     </section>
 
     <section class="block">
@@ -110,6 +109,7 @@
             <span v-if="isToday(a)" class="badge today">今天</span>
           </div>
 
+          <div class="ac-tear" aria-hidden="true" />
           <div class="ac-actions">
             <button class="ac-btn" @click="openPoster(a)"><Palette :size="14" /> 海报</button>
             <button class="ac-btn" @click="openEdit(a)"><Pencil :size="14" /> 编辑</button>
@@ -158,7 +158,7 @@
           <div class="yearly-title">是否每年重复</div>
           <div class="yearly-hint">{{ form.isYearly ? '每年同一天自动提醒' : '仅此一次，过期不再提醒' }}</div>
         </div>
-        <n-switch v-model:value="form.isYearly" aria-label="是否每年重复" />
+        <PixelSwitch v-model="form.isYearly" aria-label="是否每年重复" />
       </div>
       <div class="lf-field">
         <span class="lf-label">封面图（可选）</span>
@@ -183,8 +183,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, type Component } from 'vue';
-import { Heart, Cake, Handshake, Sparkles, PartyPopper, Palette, Pencil, Trash2 } from 'lucide-vue-next';
+import { Heart, Cake, Handshake, Sparkles, PartyPopper, Palette, Pencil, Trash2, CalendarPlus } from 'lucide-vue-next';
 import { NSwitch, NTag, NPopconfirm } from 'naive-ui';
+import PixelSwitch from '@/components/Common/PixelSwitch.vue';
 import { LoveSheet, LoveInput, LoveSegmented, LoveDateField, LoveSaveBar } from '@/components/loveform';
 import type { AnniversaryDto, AnniversaryReq } from '@/types';
 import {
@@ -196,16 +197,28 @@ import { useSyncSettle } from '@/composables/useSyncSettle';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
 import { assetUrl } from '@/config/server';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndProgressRing from '@/components/industrial/IndProgressRing.vue';
 import ImageField from '@/components/Common/ImageField.vue';
+import TypewriterButton from '@/components/Common/TypewriterButton.vue';
 import GradientText from '@/components/Common/GradientText.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
 import AnniversaryPoster from '@/components/Common/AnniversaryPoster.vue';
 import { useOptimistic } from '@/composables/useOptimistic';
-import IpIcon from '@/components/Common/IpIcon.vue';
 import { feedback } from '@/utils/feedback';
+import { buildIcsCalendar, downloadIcs } from '@/utils/ics';
+
+/** 把全部纪念日导出为 .ics 全天事件（yearly 项带每年重复规则），可直接导入系统日历 */
+function exportIcs() {
+  const exported = items.value.filter((a) => a.nextOccurrence || a.targetDate).length;
+  if (!exported) {
+    feedback.warn('还没有可导出的纪念日');
+    return;
+  }
+  downloadIcs(`我们的纪念日-${new Date().toISOString().slice(0, 10)}.ics`, buildIcsCalendar(items.value));
+  feedback.info(`已导出 ${exported} 个纪念日到日历文件`);
+}
 
 const { useModuleSync } = useRealtime();
 const loading = ref(true);
@@ -480,21 +493,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.anniv-page { max-width: 880px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.anniv-page { max-width: var(--container-read); margin: 0 auto; }
 
 .block { margin: 24px 0; }
 
@@ -511,28 +510,29 @@ onUnmounted(() => {
 .hero.today { background: linear-gradient(135deg, var(--color-rose-soft), var(--color-surface)); animation: heroGlow 2.4s ease-in-out infinite; }
 @keyframes heroGlow { 0%,100% { box-shadow: 0 1px 2px rgba(31,41,55,.04), 0 18px 44px -16px rgba(214,100,120,.34); } 50% { box-shadow: 0 1px 2px rgba(31,41,55,.04), 0 22px 60px -14px rgba(214,100,120,.6); } }
 .hero-main { flex: 1; min-width: 0; }
-.hero-kicker { font-size: 12px; letter-spacing: 0.12em; color: var(--color-ink-2); margin-bottom: 6px; text-transform: uppercase; }
+.hero-kicker { font-size: var(--text-xs); letter-spacing: 0.12em; color: var(--color-ink-2); margin-bottom: 6px; text-transform: uppercase; }
 .hero-name { display: flex; align-items: center; gap: 8px; font-family: var(--font-serif); font-size: 20px; font-weight: 800; color: var(--color-ink); margin-bottom: 10px; }
 .hero-ico { color: var(--color-rose-text); flex: 0 0 auto; }
-.hero-occ { font-size: 12px; font-weight: 600; color: var(--color-rose-text); background: var(--color-surface); border: 1px solid var(--color-rose-soft); padding: 2px 10px; border-radius: 999px; }
+.hero-occ { font-size: var(--text-xs); font-weight: 600; color: var(--color-rose-text); background: var(--color-surface); border: 1px solid var(--color-rose-soft); padding: 2px 10px; border-radius: 999px; }
 .hero-count { display: flex; align-items: baseline; gap: 6px; }
 .hero-days { font-weight: 900; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; letter-spacing: -0.03em; }
 .hero-unit { font-size: 16px; color: var(--color-ink-2); font-weight: 600; }
 .hero-hms { margin-left: 8px; font-family: var(--font-mono); font-size: 18px; font-weight: 600; color: var(--color-accent-text); letter-spacing: 0.02em; }
 .hero-today { font-size: 30px; font-weight: 900; color: var(--color-rose-text); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; letter-spacing: -0.02em; }
-.hero-past { font-size: 14px; color: var(--color-ink-2); margin-right: 4px; }
-.hero-sub { margin-top: 10px; font-size: 13px; color: var(--color-ink-2); }
+.hero-past { font-size: var(--text-base); color: var(--color-ink-2); margin-right: 4px; }
+.hero-sub { margin-top: 10px; font-size: var(--text-sm); color: var(--color-ink-2); }
 .hero-sub b { color: var(--color-ink); }
-.hero-remind { margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--color-rose-text); background: var(--color-rose-soft); border: 1px solid var(--color-rose-soft); padding: 2px 8px; border-radius: 999px; }
+.hero-remind { margin-left: 8px; font-size: var(--text-2xs); font-weight: 700; color: var(--color-rose-text); background: var(--color-rose-soft); border: 1px solid var(--color-rose-soft); padding: 2px 8px; border-radius: 999px; }
 .hero-ring { flex: 0 0 auto; }
 .dot-sep { margin: 0 6px; color: var(--color-ink-3); }
 
 .head-row { display: flex; align-items: center; justify-content: space-between; }
+.head-actions { display: flex; align-items: center; gap: 8px; }
 .add-btn {
   border: 1px solid var(--color-border); cursor: pointer; padding: 8px 16px; border-radius: 999px;
-  color: var(--color-rose-text); font-size: 13px; background: var(--color-rose-soft);
+  color: var(--color-rose-text); font-size: var(--text-sm); background: var(--color-rose-soft);
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .add-btn:active { transform: scale(0.97); }
 
@@ -541,11 +541,80 @@ onUnmounted(() => {
 .anniv-card-wrap { display: block; transform-style: preserve-3d; }
 .anniv-card {
   position: relative; height: 100%; padding: 16px 16px 16px; border-radius: var(--radius-lg);
-  background: var(--color-surface); border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-card);
-  transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow:
+    0 2px 4px rgba(0,0,0,0.10),
+    0 6px 12px rgba(0,0,0,0.08),
+    0 16px 28px -10px rgba(0,0,0,0.15);
+  transition:
+    transform var(--dur-pop) var(--ease-love),
+    box-shadow var(--dur-pop) var(--ease-love),
+    border-color var(--dur-pop) var(--ease-love);
+  overflow: hidden;
+
 }
-html:not(.reduce-motion) .anniv-card:hover { box-shadow: 0 4px 12px rgba(31, 41, 55, 0.06), 0 18px 44px -12px rgba(122, 100, 98, 0.22); }
+/* 全息层：高饱和玫瑰虹彩 + mix-blend-mode 叠加 + 流动动画 */
+.anniv-card::before { left: -9px; }
+.anniv-card::after { right: -9px; }
+/* 撕线 */
+.ac-tear {
+  border-top: 2px dashed var(--color-border);
+  margin: 10px 0 12px;
+  position: relative; z-index: 1;
+}
+/* hover：浮起 + 多层阴影 */
+html:not(.reduce-motion) .anniv-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--color-rose) 35%, var(--color-border));
+  box-shadow:
+    0 4px 8px rgba(0,0,0,0.08),
+    0 10px 20px rgba(0,0,0,0.10),
+    0 24px 44px -12px rgba(255,111,125,0.35),
+    0 48px 72px -24px rgba(255,182,193,0.40);
+}
+/* 票根：左右半圆缺口 */
+.anniv-card::before,
+.anniv-card::after {
+  content: ""; position: absolute; top: 50%; transform: translateY(-50%);
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--color-rose-soft);
+  z-index: 3;
+}
+.anniv-card::before { left: -9px; }
+.anniv-card::after { right: -9px; }
+/* 撕线：左右缺口之间的虚线 */
+.ac-tear {
+  border-top: 2px dashed var(--color-border);
+  margin: 10px 0 12px;
+  position: relative; z-index: 1;
+}
+/* hover：全息虹彩流动 + 多层阴影浮起 */
+html:not(.reduce-motion) .anniv-card:hover {
+  transform: translateY(-3px);
+  background-position: 100% 100%;
+  border-color: color-mix(in srgb, var(--color-rose) 30%, var(--color-border));
+  box-shadow:
+    0 4px 6px rgba(0,0,0,0.06),
+    0 8px 12px rgba(0,0,0,0.08),
+    0 20px 36px -12px rgba(255,111,125,0.28),
+    0 40px 60px -20px rgba(255,182,193,0.30);
+}
+.anniv-card::before { left: -9px; }
+.anniv-card::after { right: -9px; }
+/* 撕线：左右缺口之间的虚线 */
+.ac-tear {
+  border-top: 2px dashed var(--color-border);
+  margin: 10px 0 12px;
+  position: relative; z-index: 1;
+}
+/* hover：玫瑰全息浮起 */
+html:not(.reduce-motion) .anniv-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 12px rgba(31,41,55,.06), 0 18px 44px -12px rgba(255,111,125,.28);
+  background: linear-gradient(135deg, var(--color-surface) 0%, var(--color-rose-soft) 55%, #fce4ec 100%);
+}
+html:not(.reduce-motion) .anniv-card:hover { box-shadow: var(--elev-3); }
 .anniv-card.near { border-color: var(--color-rose-soft); box-shadow: 0 4px 12px rgba(31,41,55,.06), 0 16px 40px -12px rgba(214,100,120,.28); }
 .anniv-card.soon { border-color: color-mix(in srgb, var(--color-rose-soft) 55%, var(--color-border)); }
 .anniv-card.pop { animation: acPop 0.3s var(--ease-love); }
@@ -555,24 +624,24 @@ html:not(.reduce-motion) .anniv-card:hover { box-shadow: 0 4px 12px rgba(31, 41,
 
 .ac-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .ac-type-ico { color: var(--color-rose-text); }
-.ac-name { font-family: var(--font-serif); font-size: 15px; font-weight: 700; color: var(--color-ink); }
+.ac-name { font-family: var(--font-serif); font-size: var(--text-md); font-weight: 700; color: var(--color-ink); }
 .ac-yearly { margin-left: auto; }
 .ac-once { margin-left: auto; color: var(--color-ink-3); }
 
-.ac-meta { font-size: 12px; color: var(--color-ink-2); margin-bottom: 8px; font-family: var(--font-mono); }
+.ac-meta { font-size: var(--text-xs); color: var(--color-ink-2); margin-bottom: 8px; font-family: var(--font-mono); }
 .dot-sep { margin: 0 6px; color: var(--color-ink-3); }
 
-.ac-next { font-size: 13px; color: var(--color-ink); margin-bottom: 8px; }
+.ac-next { font-size: var(--text-sm); color: var(--color-ink); margin-bottom: 8px; }
 .ac-next b { color: var(--color-accent-text); }
 .ac-days { font-weight: 800; font-size: 16px; }
-.ac-hms { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--color-accent-text); }
-.ac-next-date { font-size: 12px; color: var(--color-ink-3); margin-top: 2px; }
+.ac-hms { margin-left: 6px; font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; color: var(--color-accent-text); }
+.ac-next-date { font-size: var(--text-xs); color: var(--color-ink-3); margin-top: 2px; }
 .ac-lunar { color: var(--color-rose-text); font-weight: 600; margin-left: 6px; white-space: nowrap; }
-.ac-today { color: var(--color-rose-text); font-weight: 800; font-size: 15px; }
+.ac-today { color: var(--color-rose-text); font-weight: 800; font-size: var(--text-md); }
 .ac-expired { color: var(--color-ink-3); }
 
 .ac-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.badge { font-size: var(--text-2xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .badge.occ { color: var(--color-rose-text); background: var(--color-rose-soft); border: 1px solid var(--color-rose-soft); }
 .badge.remind { color: var(--color-rose-text); background: var(--color-rose-soft); border: 1px solid var(--color-rose-soft); }
 .badge.today { color: var(--color-on-primary); background: var(--color-rose); }
@@ -580,10 +649,10 @@ html:not(.reduce-motion) .anniv-card:hover { box-shadow: 0 4px 12px rgba(31, 41,
 .ac-actions { display: flex; gap: 10px; }
 .ac-btn {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  border: 1px solid var(--color-border); cursor: pointer; padding: 8px 0; border-radius: var(--radius-md); font-size: 13px;
+  border: 1px solid var(--color-border); cursor: pointer; padding: 8px 0; border-radius: var(--radius-md); font-size: var(--text-sm);
   background: var(--color-surface-2); color: var(--color-ink-2);
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: background-color var(--dur-micro) var(--ease-love), border-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love), transform var(--dur-micro) var(--ease-love), box-shadow var(--dur-micro) var(--ease-love);
 }
 .ac-btn:active { transform: scale(0.98); }
 .ac-btn:hover { color: var(--color-rose-text); border-color: var(--color-rose-soft); background: var(--color-rose-soft); }
@@ -597,16 +666,16 @@ html:not(.reduce-motion) .anniv-card:hover { box-shadow: 0 4px 12px rgba(31, 41,
   box-shadow: 0 1px 2px rgba(31, 41, 55, 0.04);
 }
 .hist-stat b { display: block; font-size: 26px; font-weight: 900; color: var(--color-rose-text); font-family: var(--font-mono); }
-.hist-stat span { font-size: 12px; color: var(--color-ink-3); }
+.hist-stat span { font-size: var(--text-xs); color: var(--color-ink-3); }
 
 .yearly-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; }
 .yearly-text { min-width: 0; }
-.yearly-title { font-size: 14px; font-weight: 500; color: var(--color-ink); }
-.yearly-hint { font-size: 12px; color: var(--color-ink-3); margin-top: 2px; }
+.yearly-title { font-size: var(--text-base); font-weight: 500; color: var(--color-ink); }
+.yearly-hint { font-size: var(--text-xs); color: var(--color-ink-3); margin-top: 2px; }
 @media (max-width: 767px) {
-  .brand { padding: 10px 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  
+  
+  
   .hero { flex-direction: column; align-items: flex-start; gap: 16px; padding: 16px; }
   .hero-ring { align-self: center; }
   .hero-name { font-size: 17px; }

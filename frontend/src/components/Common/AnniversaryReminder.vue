@@ -14,9 +14,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { listMessage, readMessage } from '@/api/message';
+import { useAuthStore } from '@/store/authStore';
 import type { SystemMessageDto } from '@/types';
 
 const LS_KEY = 'cl_ann_rem_date';
@@ -71,7 +72,18 @@ async function open() {
   router.push('/message');
 }
 
-onMounted(checkAnniversaryReminders);
+// 本组件挂在 AppRoot 上，登录页同样会挂载：若 onMounted 无条件拉取，未登录时
+// 会白打一次 401，并连带触发请求层的刷新/登出链路（实测每次打开登录页消耗
+// 2 个刷新限流配额）。改为跟随 accessToken —— 登录成功后、或刷新页面恢复会话后
+// 才检查一次；当天去重由 LS_KEY 保证，重复触发是安全的。
+const auth = useAuthStore();
+watch(
+  () => auth.accessToken,
+  (token) => {
+    if (token) void checkAnniversaryReminders();
+  },
+  { immediate: true },
+);
 </script>
 
 <style scoped>
@@ -90,6 +102,6 @@ onMounted(checkAnniversaryReminders);
 .rem-close { border: none; background: none; color: var(--color-ink-3); font-size: 16px; cursor: pointer; padding: 2px 6px; }
 .rem-fade-enter-active, .rem-fade-leave-active { transition: opacity 0.3s var(--ease-love), transform 0.3s var(--ease-love); }
 .rem-fade-enter-from, .rem-fade-leave-to { opacity: 0; transform: translateX(-50%) translateY(-12px); }
-:global(.reduce-motion) .rem-fade-enter-active,
-:global(.reduce-motion) .rem-fade-leave-active { transition: none; }
+:global(.reduce-motion .rem-fade-enter-active),
+:global(.reduce-motion .rem-fade-leave-active) { transition: none; }
 </style>

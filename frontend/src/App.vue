@@ -24,6 +24,24 @@ import OfflineBanner from '@/components/Common/OfflineBanner.vue';
 const setting = useSettingStore();
 const theme = computed(() => (setting.dark ? darkTheme : null));
 const acc = computed(() => ACCENTS[setting.accent] ?? ACCENTS.rose);
+/* naive-ui 的 modalColor / popoverColor / Drawer.color 会**进 seemly 做颜色运算**
+   （推导 hover 态、透明层），而 seemly 只认字面颜色，不认 `var(...)` 或 `color-mix(...)`：
+   传 CSS 变量会抛 `[seemly/rgba]: Invalid color value`，
+   被 ErrorBoundary 捕获后**整个 shell 被卸载** —— 暗色下打开过 NDatePicker / NTag 的页面
+   （如时间轴）就会白屏。所以这里必须在 JS 侧拿到**解析后的字面值**。
+
+   审计 F-10：原先把 rgba 字面值硬编码在这里，并与 global.css 的 --glass-surface-strong
+   形成「必须逐字节同步」的隐式耦合（改令牌时漏改这里，浮层颜色就与页面玻璃不一致）。
+   现在 CSS 是唯一真源：读取计算后的 --glass-surface-strong，主题切换时 setting.dark
+   变化触发重算。fallback 仅在 SSR / 测试无 DOM 时使用。 */
+const GLASS_STRONG_FALLBACK = 'rgba(255, 255, 255, 0.96)';
+const glassStrong = computed(() => {
+  void setting.dark; // 依赖主题状态，使 html.dark class 切换后重新取值
+  if (typeof window === 'undefined') return GLASS_STRONG_FALLBACK;
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue('--glass-surface-strong').trim();
+  return value || GLASS_STRONG_FALLBACK;
+});
 // overrides 改为 computed 跟随主题色：主色族（p/h/pr）取自当前调色板，其余表面/文字仍走 CSS 变量自动明暗适配
 const overrides = computed<GlobalThemeOverrides>(() => ({
   common: {
@@ -36,8 +54,8 @@ const overrides = computed<GlobalThemeOverrides>(() => ({
     // 表面与文字（暗色下由 CSS 变量自动切换）
     bodyColor: 'var(--color-cream)',
     cardColor: 'var(--color-surface)',
-    modalColor: 'var(--glass-surface-strong)',
-    popoverColor: 'var(--glass-surface-strong)',
+    modalColor: glassStrong.value,
+    popoverColor: glassStrong.value,
     tableColor: 'var(--color-surface)',
     tableHeaderColor: 'var(--color-surface-2)',
     borderColor: 'var(--color-border)',
@@ -121,7 +139,7 @@ const overrides = computed<GlobalThemeOverrides>(() => ({
     titleTextColor: 'var(--color-ink)',
   },
   Drawer: {
-    color: 'var(--glass-surface-strong)',
+    color: glassStrong.value,
   },
   Message: {
     color: 'var(--color-surface)',

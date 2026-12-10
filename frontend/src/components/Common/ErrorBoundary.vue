@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onErrorCaptured } from 'vue';
+import NeumorphGlowButton from '@/components/Common/NeumorphGlowButton.vue';
 
 withDefaults(
   defineProps<{
@@ -35,7 +36,7 @@ function onRetry() {
       <h2 class="err-title">{{ title }}</h2>
       <p class="err-desc">别担心，你的数据都还在。可以重试一下，或稍后再来看我。</p>
       <pre v-if="error.message" class="err-detail">{{ error.message }}</pre>
-      <button class="err-btn" type="button" @click="onRetry">重试一下</button>
+      <NeumorphGlowButton type="button" @click="onRetry">重试一下</NeumorphGlowButton>
     </div>
   </div>
 </template>
@@ -88,28 +89,5 @@ function onRetry() {
   padding: 10px 12px;
   white-space: pre-wrap;
   word-break: break-word;
-}
-.err-btn {
-  appearance: none;
-  border: none;
-  cursor: pointer;
-  padding: 11px 24px;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-on-primary);
-  background: linear-gradient(135deg, var(--color-rose), var(--color-rose-vivid));
-  transition:
-    transform var(--dur-micro) var(--ease-love),
-    filter var(--dur-micro) var(--ease-love);
-}
-.err-btn:hover {
-  filter: brightness(1.04);
-}
-.err-btn:active {
-  transform: scale(0.97);
-}
-:global(.reduce-motion) .err-btn {
-  transition: none;
 }
 </style>

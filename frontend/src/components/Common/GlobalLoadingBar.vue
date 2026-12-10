@@ -60,15 +60,15 @@ const { visible, finishing } = useGlobalLoading();
 }
 
 /* 晕动症：去动画，仅做静态淡入淡出 */
-:global(html.reduce-motion) .glb {
+:global(html.reduce-motion .glb) {
   transition: opacity 0.2s;
 }
-:global(html.reduce-motion) .glb.on .glb-bar {
+:global(html.reduce-motion .glb.on .glb-bar) {
   animation: none;
   width: 100%;
   transform: none;
 }
-:global(html.reduce-motion) .glb.done .glb-bar {
+:global(html.reduce-motion .glb.done .glb-bar) {
   transform: none;
   opacity: 0;
 }

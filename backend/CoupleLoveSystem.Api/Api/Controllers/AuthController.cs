@@ -22,7 +22,7 @@ public class AuthController : BaseController
             ip = HttpContext.Request.Headers["X-Forwarded-For"].ToString();
         if (string.IsNullOrWhiteSpace(ip))
             ip = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? string.Empty;
-        var resp = await _auth.LoginAsync(req, ip, ct);
+        var resp = await _auth.LoginAsync(req, ip, ct, deviceId: Request.Cookies["cl_did"]);
         return Ok(ApiResult<LoginResp>.Ok(resp));
     }
 
@@ -35,7 +35,7 @@ public class AuthController : BaseController
         var rt = Request.Cookies["cl_rt"];
         if (string.IsNullOrEmpty(rt))
             return Unauthorized(ApiResult<LoginResp>.Fail(ErrorCode.ParamInvalid, "缺少刷新令牌"));
-        var resp = await _auth.RefreshAsync(rt, ct);
+        var resp = await _auth.RefreshAsync(rt, ct, deviceId: Request.Cookies["cl_did"]);
         return Ok(ApiResult<LoginResp>.Ok(resp));
     }
 
@@ -45,7 +45,7 @@ public class AuthController : BaseController
     {
         var rt = Request.Cookies["cl_rt"];
         if (!string.IsNullOrEmpty(rt))
-            await _auth.LogoutAsync(rt, ct);
+            await _auth.LogoutAsync(rt, ct, deviceId: Request.Cookies["cl_did"]);
         return Ok(ApiResults.Ok(new { }, "已退出"));
     }
 }

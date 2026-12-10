@@ -121,6 +121,19 @@ onUnmounted(() => {
 .ind-stat {
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 16px 16px;
   box-shadow: var(--shadow-card);
+  transition: transform var(--dur-pop) var(--ease-love), box-shadow var(--dur-pop) var(--ease-love), border-color var(--dur-pop) var(--ease-love);
+}
+html:not(.reduce-motion) .ind-stat:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--module-accent, var(--color-rose)) 30%, transparent);
+  box-shadow: 0 4px 12px rgba(31, 41, 55, 0.06), 0 18px 44px -12px rgba(122, 100, 98, 0.22);
+}
+/* 标签前的 7px 身份方点：统计卡是全站最高频的「数字容器」，
+   在这里挂身份证光，等于每个模块的每个指标都自带一枚同色小印。 */
+.ind-label::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 2px;
+  background: var(--module-accent, var(--color-rose));
+  margin-right: 7px; vertical-align: 1px;
 }
 .ind-stat-v {
   font-family: var(--font-mono); font-size: 26px; font-weight: 700; color: var(--color-rose-text);

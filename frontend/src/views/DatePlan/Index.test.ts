@@ -12,6 +12,10 @@ import DatePlan from './Index.vue';
 const hoisted = vi.hoisted(() => {
   const requestError = vi.fn();
   const success = vi.fn();
+  // 视图在「完成约会」成功后会弹玫瑰成功卡片（notifyStore.successCard）。
+  // 该方法此前不在 mock 里，导致成功路径走到 `notify.successCard(...)` 时
+  // 抛 "notify.successCard is not a function" —— 是 mock 落后于视图 API，而非视图缺陷。
+  const successCard = vi.fn();
   const api = {
     listDate: vi.fn(),
     dateStats: vi.fn(),
@@ -19,7 +23,7 @@ const hoisted = vi.hoisted(() => {
     updateDate: vi.fn(),
     deleteDate: vi.fn(),
   };
-  return { requestError, success, api };
+  return { requestError, success, successCard, api };
 });
 
 vi.mock('@/api/dateplan', () => hoisted.api);
@@ -29,7 +33,11 @@ vi.mock('naive-ui', async (importOriginal) => {
   return { ...actual, useMessage: () => ({ success: vi.fn() }) };
 });
 vi.mock('@/store/notifyStore', () => ({
-  useNotifyStore: () => ({ requestError: hoisted.requestError, success: hoisted.success }),
+  useNotifyStore: () => ({
+    requestError: hoisted.requestError,
+    success: hoisted.success,
+    successCard: hoisted.successCard,
+  }),
 }));
 vi.mock('@/composables/useRealtime', () => ({
   useRealtime: () => ({ useModuleSync: vi.fn(), onSync: vi.fn() }),
@@ -40,16 +48,19 @@ vi.mock('@/utils/feedback', () => ({
   feedback: new Proxy({}, { get: () => vi.fn() }),
 }));
 
+const DAY = 86_400_000;
+// 相对「当前时刻」构造：硬编码日期会随真实时钟前进而腐化（未来项变过期 → 分组断言错位）
+const iso = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY).toISOString();
 const D = (id: number, isCompleted: boolean, extra: Record<string, unknown> = {}) => ({
-  id, isCompleted, planTime: '2026-09-10T18:00:00.000Z', realTime: null,
+  id, isCompleted, planTime: iso(10), realTime: null,
   location: '海边餐厅', budget: 200, realCost: null, experienceScore: null,
-  remark: '', createTime: '2026-09-01T06:00:00.000Z', ...extra,
+  remark: '', createTime: iso(-30), ...extra,
 });
 // 每次返回新克隆：乐观 apply 会原位改写（如 isCompleted），共享引用会污染回滚真值
 const serverItems = () => [
-  D(1, false),
-  D(2, true, { experienceScore: 5, realCost: 300, realTime: '2026-09-02T12:00:00.000Z' }),
-  D(3, false, { planTime: '2026-09-01T10:00:00.000Z' }), // 已过期 → 待执行区置顶
+  D(1, false), // 未来 10 天 → 普通组
+  D(2, true, { experienceScore: 5, realCost: 300, realTime: iso(-30) }),
+  D(3, false, { planTime: iso(-5) }), // 已过期 5 天 → 待执行区置顶
 ];
 
 describe('DatePlan 乐观更新接线', () => {

@@ -1,10 +1,10 @@
 <template>
   <teleport to="body">
     <transition name="poster-fade">
-      <div v-if="visible" ref="maskEl" v-bind="dialogAttrs" class="poster-mask" @click.self="onClose">
+      <div v-if="visible" ref="maskEl" v-bind="dialogAttrs" class="poster-mask" :style="posterVars" @click.self="onClose">
         <div class="poster-wrap" @click.stop>
           <div class="poster-stage">
-            <div ref="dom" class="poster-dom" :class="{ rendering: busy }">
+            <div ref="dom" class="poster-dom" :class="{ rendering: busy }" :style="posterVars">
               <!-- 纸张纹理背景 -->
               <div class="paper-bg" />
 
@@ -20,7 +20,7 @@
               <div class="top-row">
                 <div class="polaroid" :style="{ transform: `rotate(${rot(0)}deg)` }">
                   <div class="polaroid-img">
-                    <img v-if="cover" :src="toAbs(cover)" crossorigin="anonymous" @error="onImgError" />
+                    <img v-if="cover" :src="toAbs(cover)" crossorigin="anonymous" @error="onImgError" alt="一起看过的日落"/>
                     <div v-else class="ph-img">💕</div>
                   </div>
                   <div class="polaroid-cap">一起看过的日落</div>
@@ -52,7 +52,7 @@
                 </div>
                 <div class="photo-wall">
                   <div v-for="(p, i) in wallPhotos" :key="p.id" class="wall-item" :style="{ transform: `rotate(${rot(i + 5)}deg)` }">
-                    <img v-if="p.url || p.imagePath" :src="toAbs(p.url || p.imagePath)" crossorigin="anonymous" @error="onImgError" />
+                    <img v-if="p.url || p.imagePath" :src="toAbs(p.url || p.imagePath)" crossorigin="anonymous" @error="onImgError" :alt="`心动瞬间 ${i + 1}`"/>
                     <div v-else class="ph">{{ ['💖', '💗', '💘', '💕', '💞', '💝'][i % 6] }}</div>
                   </div>
                 </div>
@@ -140,6 +140,7 @@ import html2canvas from 'html2canvas';
 import type { YearReport } from '@/api/stats';
 import type { ImageDto, FootprintDto } from '@/types';
 import { assetUrl } from '@/config/server';
+import { posterVars } from '@/assets/style/posterPalette';
 
 const props = defineProps<{
   report: YearReport | null;
@@ -307,7 +308,7 @@ async function share() {
 <style scoped>
 .poster-mask {
   position: fixed; inset: 0; z-index: 1400;
-  background: rgba(60, 30, 35, 0.55);
+  background: var(--po-scrim);
   display: flex; align-items: center; justify-content: center;
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
@@ -321,7 +322,7 @@ async function share() {
      避免固定 637px 把照片墙/足迹等底部板块裁掉 */
   width: 430px; overflow: hidden;
   border-radius: 18px; box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.45);
-  background: #fdf6f0;
+  background: var(--po-paper);
   position: relative;
 }
 .poster-dom {
@@ -332,9 +333,9 @@ async function share() {
      transform 不改变布局占位，会让外层出现大片空白 */
   zoom: 0.398148; /* 430/1080 */
   position: relative;
-  background: #fdf6f0;
+  background: var(--po-paper);
   box-sizing: border-box;
-  color: #5d3a3f;
+  color: var(--po-ink);
   font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 .poster-dom.rendering { opacity: 0.92; }
@@ -346,7 +347,7 @@ async function share() {
     radial-gradient(circle at 12% 15%, rgba(255, 111, 125, 0.08), transparent 35%),
     radial-gradient(circle at 88% 12%, rgba(216, 133, 147, 0.07), transparent 32%),
     radial-gradient(circle at 50% 55%, rgba(255, 220, 224, 0.28), transparent 60%),
-    #fdf6f0;
+    var(--po-paper);
 }
 .paper-bg::after {
   content: ''; position: absolute; inset: 0;
@@ -360,7 +361,7 @@ async function share() {
   background: rgba(255, 220, 224, 0.78);
   border: 1px dashed rgba(255, 111, 125, 0.35);
   border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(93, 58, 63, 0.06);
+  box-shadow: 0 2px 8px rgba(58, 46, 48, 0.06);
 }
 .tape-t { top: 28px; left: 50%; transform: translateX(-50%) rotate(-1.5deg); }
 
@@ -368,7 +369,7 @@ async function share() {
 .header {
   position: relative; text-align: center; padding-top: 88px; z-index: 1;
 }
-.sub { font-size: 30px; color: #9a6b72; letter-spacing: 0.12em; margin-bottom: 10px; }
+.sub { font-size: 30px; color: var(--po-ink3); letter-spacing: 0.12em; margin-bottom: 10px; }
 .title {
   font-size: 108px; font-weight: 800; margin: 0;
   color: var(--color-rose-text);
@@ -376,7 +377,7 @@ async function share() {
   letter-spacing: -0.02em;
   text-shadow: 2px 2px 0 rgba(216, 133, 147, 0.18);
 }
-.deco { font-size: 28px; color: #d88593; margin-top: 12px; }
+.deco { font-size: 28px; color: var(--po-rose-deep); margin-top: 12px; }
 
 /* 首行 */
 .top-row {
@@ -385,40 +386,40 @@ async function share() {
   gap: 40px; margin-top: 36px; padding: 0 50px;
 }
 .polaroid {
-  width: 340px; padding: 20px 20px 30px; background: #fff;
-  box-shadow: 0 10px 28px rgba(93, 58, 63, 0.16);
+  width: 340px; padding: 20px 20px 30px; background: var(--po-paper-pure);
+  box-shadow: 0 10px 28px rgba(58, 46, 48, 0.16);
   border-radius: 4px;
 }
 .polaroid-img {
   width: 300px; height: 300px; border-radius: 2px;
-  background: #ffe8ec; display: grid; place-items: center;
+  background: var(--po-rose-soft); display: grid; place-items: center;
   overflow: hidden;
 }
 .polaroid-img img { width: 100%; height: 100%; object-fit: cover; }
 .ph-img { font-size: 120px; }
 .polaroid-cap {
-  text-align: center; font-size: 26px; color: #9a6b72; margin-top: 16px;
+  text-align: center; font-size: 26px; color: var(--po-ink3); margin-top: 16px;
   font-family: "STKaiti", "KaiTi", Georgia, serif;
 }
 
 .days-note {
   width: 440px; padding: 36px 28px;
-  background: linear-gradient(160deg, #fff8f9, #ffeaed);
+  background: linear-gradient(160deg, var(--po-paper-pure), var(--po-rose-soft));
   border: 1px solid rgba(255, 111, 125, 0.22);
   border-radius: 18px;
-  box-shadow: 0 10px 28px rgba(93, 58, 63, 0.12);
+  box-shadow: 0 10px 28px rgba(58, 46, 48, 0.12);
   text-align: center;
 }
 .dn-ico { font-size: 44px; margin-bottom: 4px; }
-.dn-label { font-size: 26px; color: #9a6b72; }
+.dn-label { font-size: 26px; color: var(--po-ink3); }
 .dn-num { font-size: 130px; font-weight: 800; color: var(--color-rose-text); line-height: 1; margin: 6px 0; }
-.dn-unit { font-size: 34px; color: #d88593; margin-top: -8px; }
-.dn-sub { font-size: 24px; color: #9a6b72; margin-top: 10px; }
+.dn-unit { font-size: 34px; color: var(--po-rose-deep); margin-top: -8px; }
+.dn-sub { font-size: 24px; color: var(--po-ink3); margin-top: 10px; }
 
 /* 统计网格 */
 .stat-grid {
   position: relative; z-index: 1;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px;
   margin: 44px 54px 0; padding: 0;
 }
 .stat-cell {
@@ -428,30 +429,30 @@ async function share() {
   padding: 16px 16px;
   display: flex; flex-direction: column; align-items: center;
   gap: 6px;
-  box-shadow: 0 6px 16px rgba(93, 58, 63, 0.06);
+  box-shadow: 0 6px 16px rgba(58, 46, 48, 0.06);
 }
 .stat-ico { font-size: 34px; }
-.stat-txt { font-size: 22px; color: #9a6b72; }
-.stat-val { font-size: 34px; font-weight: 800; color: #5d3a3f; }
+.stat-txt { font-size: 22px; color: var(--po-ink3); }
+.stat-val { font-size: 34px; font-weight: 800; color: var(--po-ink); }
 
 /* 区块 */
 .section { position: relative; z-index: 1; margin: 44px 54px 0; }
 .sec-title {
   display: inline-flex; align-items: center; gap: 10px;
-  font-size: 32px; font-weight: 700; color: #5d3a3f; margin-bottom: 16px;
+  font-size: 32px; font-weight: 700; color: var(--po-ink); margin-bottom: 16px;
   font-family: "STKaiti", "KaiTi", Georgia, serif;
 }
 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--color-rose); }
 
 /* 照片墙 */
 .photo-wall {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
 }
 .wall-item {
   aspect-ratio: 1; border-radius: 10px; overflow: hidden;
-  background: #ffe8ec; box-shadow: 0 6px 14px rgba(93, 58, 63, 0.1);
+  background: var(--po-rose-soft); box-shadow: 0 6px 14px rgba(58, 46, 48, 0.1);
   display: grid; place-items: center;
-  border: 4px solid #fff;
+  border: 4px solid var(--po-paper-pure);
 }
 .wall-item img { width: 100%; height: 100%; object-fit: cover; }
 .wall-item .ph { font-size: 60px; }
@@ -462,13 +463,13 @@ async function share() {
 }
 .fp-card {
   display: flex; align-items: center; gap: 10px;
-  background: #fff; border: 1px solid rgba(255, 111, 125, 0.16);
+  background: var(--po-paper-pure); border: 1px solid rgba(255, 111, 125, 0.16);
   border-radius: 14px; padding: 16px 24px;
-  box-shadow: 0 6px 14px rgba(93, 58, 63, 0.06);
+  box-shadow: 0 6px 14px rgba(58, 46, 48, 0.06);
 }
 .fp-emoji { font-size: 34px; }
-.fp-title { font-size: 28px; font-weight: 600; color: #5d3a3f; }
-.fp-count { font-size: 22px; color: #9a6b72; margin-left: 6px; }
+.fp-title { font-size: 28px; font-weight: 600; color: var(--po-ink); }
+.fp-count { font-size: 22px; color: var(--po-ink3); margin-left: 6px; }
 
 /* 纪念日 */
 .ann-row { display: flex; flex-wrap: wrap; gap: 16px; }
@@ -478,28 +479,28 @@ async function share() {
   border-radius: 999px; padding: 12px 24px;
 }
 .ann-ico { font-size: 28px; }
-.ann-name { font-size: 26px; font-weight: 600; color: #5d3a3f; }
-.ann-date { font-size: 20px; color: #9a6b72; margin-left: 8px; }
+.ann-name { font-size: 26px; font-weight: 600; color: var(--po-ink); }
+.ann-date { font-size: 20px; color: var(--po-ink3); margin-left: 8px; }
 
 /* 财务 */
-.finance { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.finance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .fin-card {
-  background: #fff; border: 1px solid rgba(255, 111, 125, 0.14);
+  background: var(--po-paper-pure); border: 1px solid rgba(255, 111, 125, 0.14);
   border-radius: 16px; padding: 24px 16px; text-align: center;
-  box-shadow: 0 6px 14px rgba(93, 58, 63, 0.06);
+  box-shadow: 0 6px 14px rgba(58, 46, 48, 0.06);
 }
-.fin-label { font-size: 24px; color: #9a6b72; }
+.fin-label { font-size: 24px; color: var(--po-ink3); }
 .fin-val { font-size: 34px; font-weight: 800; margin-top: 6px; }
-.fin-val.inc { color: #16a34a; }
-.fin-val.exp { color: #dc2626; }
+.fin-val.inc { color: var(--po-income); }
+.fin-val.exp { color: var(--po-expense); }
 .fin-val.bal { color: var(--color-rose-text); }
 
 /* 给彼此的话 */
 .letter {
   margin: 44px 54px 0; padding: 28px 32px;
-  background: #fffef0; border: 1px solid rgba(216, 133, 147, 0.18);
+  background: var(--po-rose-soft); border: 1px solid rgba(216, 133, 147, 0.18);
   border-radius: 8px;
-  box-shadow: 0 8px 20px rgba(93, 58, 63, 0.08);
+  box-shadow: 0 8px 20px rgba(58, 46, 48, 0.08);
   position: relative; z-index: 1;
 }
 .letter::before {
@@ -507,8 +508,8 @@ async function share() {
   width: 80px; height: 28px; background: rgba(255, 220, 224, 0.85);
   border: 1px dashed rgba(255, 111, 125, 0.3); border-radius: 4px;
 }
-.letter-title { font-size: 30px; font-weight: 700; color: #d88593; margin-bottom: 12px; }
-.letter p { font-size: 24px; line-height: 1.8; color: #7a4f57; margin: 0; }
+.letter-title { font-size: 30px; font-weight: 700; color: var(--po-rose-deep); margin-bottom: 12px; }
+.letter p { font-size: 24px; line-height: 1.8; color: var(--po-ink2); margin: 0; }
 
 /* 底部 */
 .footer { position: relative; z-index: 1; text-align: center; margin-top: 44px; padding-bottom: 50px; }
@@ -517,7 +518,7 @@ async function share() {
   font-family: Georgia, serif; letter-spacing: 0.08em;
   text-decoration: underline wavy rgba(255, 111, 125, 0.4);
 }
-.footer-line { font-size: 24px; color: #9a6b72; margin-top: 12px; }
+.footer-line { font-size: 24px; color: var(--po-ink3); margin-top: 12px; }
 
 /* 预览外层滚动与操作 */
 .poster-actions { display: flex; gap: 10px; margin-top: 16px; }
@@ -530,6 +531,6 @@ async function share() {
 .poster-tip { margin-top: 10px; font-size: 12px; color: rgba(255, 255, 255, 0.85); }
 .poster-fade-enter-active, .poster-fade-leave-active { transition: opacity 0.25s var(--ease-love); }
 .poster-fade-enter-from, .poster-fade-leave-to { opacity: 0; }
-:global(.reduce-motion) .poster-fade-enter-active,
-:global(.reduce-motion) .poster-fade-leave-active { transition: none; }
+:global(.reduce-motion .poster-fade-enter-active),
+:global(.reduce-motion .poster-fade-leave-active) { transition: none; }
 </style>

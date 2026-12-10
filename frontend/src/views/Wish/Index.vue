@@ -1,11 +1,7 @@
 <template>
   <div class="wish-page" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_wish" :size="28" class="brand-icon" alt="愿望" />
-      <h1 class="ind-label">WISH · 愿望清单</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_wish" label="WISH · 愿望清单" alt="愿望" status="已同步" compact class="block" />
 
     <!-- 头部 -->
     <header class="page-head">
@@ -20,7 +16,7 @@
           <span class="head-stat-label">项临近</span>
         </div>
       </div>
-      <n-button type="primary" round class="uvi-glow-border" v-press-bounce @click="openAdd">+ 加愿望</n-button>
+      <TypewriterButton label="许个愿" @click="openAdd" />
     </header>
 
     <!-- 分类 + 状态：单排筛选条 -->
@@ -87,7 +83,7 @@
                 <span v-if="isWishOverdue(w)" class="wish-overdue" :class="'lv' + wishOverdueLevel(w)">逾期 {{ wishOverdueDays(w) }} 天</span>
                 <span v-if="w.claimUserName">认领人：{{ w.claimUserName }}</span>
               </div>
-                  <div class="progress anim"><div class="bar" :style="{ width: progressOf(w) + '%' }"></div></div>
+                  <div class="progress anim"><div class="bar" :style="{ '--bar-p': progressOf(w) / 100 }"></div></div>
                   <div class="wish-actions" @click.stop>
                     <n-button size="small" tertiary @click="openEdit(w)">编辑</n-button>
                     <n-popconfirm @positive-click="onDelete(w.id)">
@@ -133,7 +129,7 @@
                   <span v-if="isWishOverdue(w)" class="wish-overdue" :class="'lv' + wishOverdueLevel(w)">逾期 {{ wishOverdueDays(w) }} 天</span>
                   <span v-if="w.claimUserName">认领人：{{ w.claimUserName }}</span>
                 </div>
-                <div class="progress" :class="{ anim: w.status === 3 }"><div class="bar" :style="{ width: progressOf(w) + '%' }"></div></div>
+                <div class="progress" :class="{ anim: w.status === 3 }"><div class="bar" :style="{ '--bar-p': progressOf(w) / 100 }"></div></div>
                 <div class="wish-actions" @click.stop>
                   <n-button v-if="w.wishType === 2 && !w.claimUserId" size="small" tertiary type="warning" @click="onClaim(w)">认领</n-button>
                   <n-button v-if="w.status !== 3" size="small" tertiary type="success" @click="openComplete(w)">标记完成</n-button>
@@ -251,15 +247,16 @@ import {
 } from '@/api/wish';
 import { useNotifyStore } from '@/store/notifyStore';
 import { useOptimistic } from '@/composables/useOptimistic';
+import { useOfflineSyncRefresh } from '@/composables/useOfflineSyncRefresh';
 import { useStaggerEnter } from '@/composables/useAnimation';
 import { useRealtime, overlaySyncMap } from '@/composables/useRealtime';
 import { useSyncSettle } from '@/composables/useSyncSettle';
 import IndProgressRing from '@/components/industrial/IndProgressRing.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
+import TypewriterButton from '@/components/Common/TypewriterButton.vue';
 import ImageField from '@/components/Common/ImageField.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
 import { SkeletonSettle, FlipCard, SwipeCard } from '@/interactions';
 import draggable from 'vuedraggable';
 import { GripVertical } from 'lucide-vue-next';
@@ -591,6 +588,7 @@ async function load() {
     wishes.value = p.items;
   } finally { loading.value = false; }
 }
+useOfflineSyncRefresh('wish', load);
 
 useStaggerEnter(container, '.wish-card', { stagger: 0.06, y: 14 });
 // 实时融合：伴侣在别处新增/刷新愿望时，本端卡片错落入场（非自己操作、尊重降级）
@@ -603,41 +601,29 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.wish-page { max-width: 960px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.wish-page { max-width: var(--container-read); margin: 0 auto; }
+
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .head-left { display: flex; align-items: center; gap: 16px; }
-.page-head h1 { font-size: 22px; margin: 0; }
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
+.page-head h1 { font-size: var(--text-xl); margin: 0; }
+
 /* 逾期/临近统计（与 Todo 一致） */
 .head-stat { display: flex; flex-direction: column; line-height: 1.1; }
 .overdue-num { font-size: 20px; font-weight: 700; color: var(--color-rose); font-family: var(--font-mono); }
 .head-stat.warn { margin-left: 16px; }
-.duesoon-num { font-size: 20px; font-weight: 700; color: #D98E3C; font-family: var(--font-mono); }
-.head-stat-label { font-size: 12px; color: var(--color-ink-3); }
+.duesoon-num { font-size: 20px; font-weight: 700; color: var(--color-status-warn); font-family: var(--font-mono); }
+.head-stat-label { font-size: var(--text-xs); color: var(--color-ink-3); }
 /* 期望时间预警角标（与 Todo 一致：玫瑰逾期 / 琥珀临近） */
 .wish-due-soon {
-  color: #fff; background: linear-gradient(135deg, #E8B06A 0%, #D98E3C 100%);
-  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--color-status-on-warn); background: linear-gradient(135deg, var(--color-status-warn-soft) 0%, var(--color-status-warn) 100%);
+  padding: 2px 8px; border-radius: 999px; font-size: var(--text-xs); font-weight: 600;
 }
 .wish-overdue {
   color: #fff; background: linear-gradient(135deg, var(--color-rose) 0%, var(--color-rose-vivid) 100%);
-  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  padding: 2px 8px; border-radius: 999px; font-size: var(--text-xs); font-weight: 600;
 }
 .wish-overdue.lv1 { background: linear-gradient(135deg, var(--color-rose-soft) 0%, var(--color-rose) 100%); }
-.wish-overdue.lv3 { background: linear-gradient(135deg, var(--color-rose-vivid) 0%, #E0394F 100%); }
+.wish-overdue.lv3 { background: linear-gradient(135deg, var(--color-rose-vivid) 0%, var(--color-status-overdue) 100%); }
 .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .type-tabs { flex: 1 1 320px; min-width: 0; }
 .status-select { flex: 0 0 auto; width: 118px; }
@@ -685,11 +671,11 @@ html:not(.reduce-motion) .wish-face:hover {
 .wish-back-label { font-weight: 600; color: var(--color-ink); }
 .wish-desc-full { margin: 0; color: var(--color-ink-2); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .wish-back-hint,
-.wish-flip-hint { margin-top: auto; font-size: 12px; color: var(--color-ink-3); }
+.wish-flip-hint { margin-top: auto; font-size: var(--text-xs); color: var(--color-ink-3); }
 .wish-flip-hint { padding-top: 6px; }
 .wish-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
 .progress { height: 6px; border-radius: 999px; background: var(--color-ink-soft); margin: 12px 0; overflow: hidden; }
-.progress .bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--color-rose), var(--color-rose-hover)); transition: width var(--dur-page) var(--ease-love); }
+.progress .bar { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--color-rose), var(--color-rose-hover)); transform-origin: left center; transform: scaleX(var(--bar-p, 0)); transition: transform var(--dur-page) var(--ease-love); }
 .progress.anim .bar { animation: pop 0.5s var(--ease-love); }
 @keyframes pop { 0% { filter: brightness(1.4); } 100% { filter: brightness(1); } }
 .wish-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -699,9 +685,9 @@ html:not(.reduce-motion) .wish-face:hover {
 /* 移动端：单列 + 模态全屏 */
 @media (max-width: 767px) {
   .cards { grid-template-columns: 1fr; }
-  .brand { padding: 10px 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  
+  
+  
 }
 
 </style>

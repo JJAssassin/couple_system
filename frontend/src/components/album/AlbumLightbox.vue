@@ -49,7 +49,16 @@
           @error="loaded = true"
           draggable="false"
         />
-        <div v-if="cur && !loaded" class="lb-spinner"><span class="ring" /></div>
+        <!-- 加载指示：role="status" 让读屏用户知道"正在加载"而非"什么都没有"。
+             注：旋转动画在 reduce-motion 下会被全局规则压成瞬时（静止半环仍是无障碍
+             通用的加载符号）；此处的 aria 语义与减动效无关，两者互补。 -->
+        <div
+          v-if="cur && !loaded"
+          class="lb-spinner"
+          role="status"
+          aria-live="polite"
+          aria-label="图片加载中"
+        ><span class="ring" /></div>
       </div>
 
       <!-- 标题 / 说明 -->
@@ -227,8 +236,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   align-items: center;
   justify-content: center;
   background: rgba(20, 22, 28, 0.72);
-  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 .lb-fade-enter-active,
 .lb-fade-leave-active {
@@ -261,6 +270,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 .lb-actions { display: flex; gap: 8px; }
 .lb-btn {
+  position: relative;
   width: 38px;
   height: 38px;
   border-radius: 50%;
@@ -273,6 +283,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   backdrop-filter: blur(4px);
   transition: transform 0.15s var(--ease-love), background 0.15s;
 }
+/* 触控热区：视觉 38px 不变，点击区扩至 >=44px（WCAG 2.5.5 / HIG） */
+.lb-btn::before { content: ''; position: absolute; inset: -6px; border-radius: inherit; }
 .lb-btn:hover { background: rgba(255, 255, 255, 0.28); }
 .lb-btn:active { transform: scale(0.92); }
 .lb-btn.on { background: var(--color-accent); }
@@ -293,6 +305,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   z-index: 2;
   transition: background 0.15s, transform 0.15s var(--ease-love);
 }
+.lb-nav::before { content: ''; position: absolute; inset: -2px; border-radius: inherit; }
 .lb-nav:hover { background: rgba(255, 255, 255, 0.26); }
 .lb-nav:active { transform: translateY(-50%) scale(0.92); }
 .lb-nav.prev { left: 16px; }

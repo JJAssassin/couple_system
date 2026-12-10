@@ -185,8 +185,8 @@ function onGrabUp() {
   position: absolute;
   inset: 0;
   background: rgba(20, 16, 18, 0.48);
-  backdrop-filter: blur(12px) saturate(120%);
   -webkit-backdrop-filter: blur(12px) saturate(120%);
+  backdrop-filter: blur(12px) saturate(120%);
 }
 .lsheet-mask.is-closable { cursor: pointer; }
 
@@ -197,8 +197,8 @@ function onGrabUp() {
   max-height: 92vh;
   /* 玻璃抽屉：透出底层极光柔光，顶边高光 + 玫瑰描边语言统一 */
   background: var(--color-surface-glass);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border: 1px solid var(--color-border-glass);
   box-shadow: 0 24px 60px -18px rgba(40, 28, 30, 0.5);
   z-index: 1;
@@ -254,8 +254,9 @@ function onGrabUp() {
   background: var(--color-surface-2);
   color: var(--color-ink-3);
   cursor: pointer;
-  transition: all var(--dur-micro) var(--ease-love);
+  transition: transform var(--dur-micro) var(--ease-love), background-color var(--dur-micro) var(--ease-love), color var(--dur-micro) var(--ease-love);
 }
+.lsheet-x::before { content: ''; position: absolute; inset: -6px; border-radius: inherit; }
 .lsheet-x:hover { background: var(--color-rose-soft); color: var(--color-rose-text); }
 .lsheet-x:active { transform: scale(0.92); }
 

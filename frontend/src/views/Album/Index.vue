@@ -1,11 +1,7 @@
 <template>
   <div class="album-page" :class="gridDensity" ref="container">
     <!-- 品牌条 -->
-    <div class="brand block">
-      <IpIcon name="module_album" :size="28" class="brand-icon" alt="相册" />
-      <h1 class="ind-label">ALBUM · 双人相册</h1>
-      <span class="brand-status"><IndLed color="green" :size="9" /> 已同步</span>
-    </div>
+    <ModuleBrandBar icon="module_album" label="ALBUM · 双人相册" alt="相册" status="已同步" compact class="block" />
 
     <!-- ===== 相册列表 ===== -->
     <section v-if="!currentAlbum" class="stagger-item">
@@ -282,6 +278,9 @@
             class="import-upload"
           />
           <p class="import-hint">支持 jpg / png / gif / webp，单张 ≤ 5MB，最多 20 张；内容会自动校验并剥离位置信息。</p>
+          <div v-if="importing" class="import-truck">
+            <LoveTruckLoader tip="照片正在装车，马上送进相册～" />
+          </div>
           <div v-if="importResult" class="import-result">
             <NTag :type="importResult.failed === 0 ? 'success' : 'warning'">
               成功 {{ importResult.imported }} 张 / 失败 {{ importResult.failed }} 张
@@ -374,13 +373,13 @@ import AlbumLightbox from '@/components/album/AlbumLightbox.vue';
 import IndSkeleton from '@/components/industrial/IndSkeleton.vue';
 import { assetUrl } from '@/config/server';
 import IndEmpty from '@/components/industrial/IndEmpty.vue';
-import IndLed from '@/components/industrial/IndLed.vue';
+import ModuleBrandBar from '@/components/ModuleBrandBar.vue';
 import IndSectionTitle from '@/components/industrial/IndSectionTitle.vue';
-import IpIcon from '@/components/Common/IpIcon.vue';
 import { feedback } from '@/utils/feedback';
 import { Heart, Search, GripVertical, Check, CheckSquare, ImagePlus, Trash2, LayoutGrid } from 'lucide-vue-next';
 import { requiredRule } from '@/utils/formRules';
 import ImageField from '@/components/Common/ImageField.vue';
+import LoveTruckLoader from '@/components/Common/LoveTruckLoader.vue';
 import TiltCard from '@/components/Common/TiltCard.vue';
 import draggable from 'vuedraggable';
 
@@ -810,24 +809,11 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.album-page { max-width: 960px; margin: 0 auto; }
-.brand {
-  display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 8px;
-  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-.brand-icon { margin-right: 2px; flex: 0 0 auto; }
-.brand-status {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; font-weight: 500;
-  color: var(--color-ink-2);
-  padding: 4px 12px; border-radius: 999px;
-  background: var(--color-surface-2); border: 1px solid var(--color-border);
-}
-.ind-label { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.1em; font-size: 13px; color: var(--color-ink); margin: 0; }
+.album-page { max-width: var(--container-wide); margin: 0 auto; }
+
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.page-head h1 { margin: 0; font-size: 22px; }
-.page-head h2 { margin: 0; font-size: 18px; }
+.page-head h1 { margin: 0; font-size: var(--text-xl); }
+.page-head h2 { margin: 0; font-size: var(--text-lg); }
 .album-title { flex: 1; }
 .page-head-solo { justify-content: flex-end; margin-bottom: 12px; }
 
@@ -853,7 +839,7 @@ onUnmounted(() => {
   background: var(--color-ink-soft);
 }
 .album-hero-meta { padding-top: 4px; }
-.album-hero-count { font-size: 13px; color: var(--color-ink-3); }
+.album-hero-count { font-size: var(--text-sm); color: var(--color-ink-3); }
 /* 浮起改用分层景深令牌：暗色下 --elev-3 走深底阴影，修正原硬编码近黑阴影在暗色不可见的问题 */
 html:not(.reduce-motion) .album-card:hover { box-shadow: var(--elev-3); }
 .album-meta { padding: 10px 12px; }
@@ -868,22 +854,22 @@ html:not(.reduce-motion) .img-cell:hover :deep(img) { transform: scale(1.05); }
 /* 批量选择态：高亮描边 + 轻微回缩，带平滑过渡（替代原来生硬 snap） */
 .img-cell.selected { box-shadow: 0 0 0 2px var(--color-accent); transform: scale(0.97); }
 .img-cap {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 8px; font-size: 12px; color: #fff;
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 8px; font-size: var(--text-xs); color: #fff;
   display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.6)); pointer-events: none;
 }
 .img-cap-remark { font-weight: 500; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
-.img-cap-time { font-size: 11px; opacity: 0.85; font-family: var(--font-mono); }
+.img-cap-time { font-size: var(--text-2xs); opacity: 0.85; font-family: var(--font-mono); }
 .img-fav {
   position: absolute; top: 6px; left: 6px; border: none; background: rgba(0, 0, 0, 0.4);
-  width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 14px; line-height: 1;
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: var(--text-base); line-height: 1;
   opacity: 0; transition: opacity var(--dur-micro) var(--ease-love);
 }
 html:not(.reduce-motion) .img-cell:hover .img-fav, .img-fav.on { opacity: 1; }
 .img-del { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.45); color: #fff; }
 
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding-bottom: calc(0px + env(safe-area-inset-bottom)); }
-.del-album-warn { margin: 0 0 4px; color: var(--color-ink-2); line-height: 1.6; font-size: 14px; }
+.del-album-warn { margin: 0 0 4px; color: var(--color-ink-2); line-height: 1.6; font-size: var(--text-base); }
 .del-album-warn strong { color: var(--color-rose-text); }
 .album-del-btn { margin-left: 2px; }
 :global(.album-modal) { padding: 0 !important; }
@@ -897,7 +883,7 @@ html:not(.reduce-motion) .img-cell:hover .img-fav, .img-fav.on { opacity: 1; }
 /* 空态上传 */
 .upload-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 0; }
 .upload-empty p { margin: 0; color: var(--color-ink-3); }
-.upload-hint { font-size: 12px; color: var(--color-ink-3); margin: 4px 0 0; }
+.upload-hint { font-size: var(--text-xs); color: var(--color-ink-3); margin: 4px 0 0; }
 
 /* 网格首位的"添加照片"磁贴 */
 .add-tile-wrap { margin: 0; }
@@ -920,7 +906,7 @@ html:not(.reduce-motion) .img-cell:hover .drag-handle, .drag-handle:active { opa
   z-index: 30; display: flex; align-items: center; gap: 10px; padding: 10px 16px;
   background: var(--color-surface, #fff); border-radius: var(--radius-lg); box-shadow: var(--elev-4);
 }
-.batch-count { flex: 1; font-size: 13px; color: var(--color-ink-2); }
+.batch-count { flex: 1; font-size: var(--text-sm); color: var(--color-ink-2); }
 .add-tile {
   width: 100%; aspect-ratio: 1 / 1; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 6px; cursor: pointer;
@@ -930,7 +916,7 @@ html:not(.reduce-motion) .img-cell:hover .drag-handle, .drag-handle:active { opa
 }
 html:not(.reduce-motion) .add-tile:hover { transform: scale(1.03); box-shadow: var(--elev-3); }
 .add-plus { font-size: 30px; line-height: 1; }
-.add-txt { font-size: 13px; font-weight: 500; }
+.add-txt { font-size: var(--text-sm); font-weight: 500; }
 :deep(.add-tile-wrap .n-upload-trigger) { width: 100%; height: 100%; }
 :deep(.head-upload) { margin-left: auto; }
 .album-toolbar {
@@ -955,21 +941,21 @@ html:not(.reduce-motion) .add-tile:hover { transform: scale(1.03); box-shadow: v
 
 @media (max-width: 767px) {
   :global(.album-modal) { width: 100vw !important; max-width: 100vw !important; height: 100dvh; margin: 0; border-radius: 0; padding: calc(0px + env(safe-area-inset-top)) calc(0px + env(safe-area-inset-right)) calc(0px + env(safe-area-inset-bottom)) calc(0px + env(safe-area-inset-left)) !important; }
-  .album-grid { grid-template-columns: repeat(2, 1fr); }
+  .album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .img-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   /* 移动端固定上传 / 批量栏会盖住最后一行，给内容区留底白 */
   .album-page { padding-bottom: 84px; }
-  .brand { padding: 10px 16px; }
-  .brand .ind-label { font-size: 12px; }
-  .brand-status { padding: 3px 8px; font-size: 11px; }
+  
+  
+  
 }
 
 /* #16-c 相册照片批量导入 */
 .import-toggle { flex: 0 0 auto; }
 .import-body { display: flex; flex-direction: column; gap: 12px; }
 .import-upload { :deep(.n-upload-trigger), :deep(.n-upload-file-info__thumbnail) { border-radius: 8px; } }
-.import-hint { margin: 0; font-size: 12px; color: var(--n-text-color-3, #9aa0a6); line-height: 1.5; }
+.import-hint { margin: 0; font-size: var(--text-xs); color: var(--n-text-color-3, #9aa0a6); line-height: 1.5; }
 .import-result { display: flex; flex-direction: column; gap: 8px; }
-.import-errors { margin: 0; padding-left: 16px; font-size: 12px; color: #d97706; line-height: 1.6; }
+.import-errors { margin: 0; padding-left: 16px; font-size: var(--text-xs); color: #d97706; line-height: 1.6; }
 .import-errors strong { color: #b45309; }
 </style>

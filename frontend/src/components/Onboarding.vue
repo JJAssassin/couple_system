@@ -23,7 +23,9 @@
 
         <div class="ob-actions">
           <button v-if="step < slides.length - 1" class="ob-skip" @click="finish">跳过</button>
-          <button class="ob-next" @click="next">{{ step === slides.length - 1 ? '开始使用' : '下一步' }}</button>
+          <div class="ob-next-slot">
+            <NeumorphGlowButton block @click="next">{{ step === slides.length - 1 ? '开始使用' : '下一步' }}</NeumorphGlowButton>
+          </div>
         </div>
       </div>
     </div>
@@ -33,6 +35,7 @@
 <script setup lang="ts">
 import { ref, onMounted, type Component } from 'vue';
 import { useDialogA11y } from '@/composables/useDialogA11y';
+import NeumorphGlowButton from '@/components/Common/NeumorphGlowButton.vue';
 import { Heart, PenLine, Camera, Link } from 'lucide-vue-next';
 import { useAuthStore } from '@/store/authStore';
 
@@ -109,16 +112,11 @@ const { dialogAttrs } = useDialogA11y({
 }
 .ob-pair-tip { font-size: 12px; color: var(--color-ink-3); margin-top: 10px; }
 .ob-dots { display: flex; gap: 8px; justify-content: center; margin: 16px 0; }
-.dot { width: 8px; height: 8px; border-radius: 999px; background: var(--color-ink-soft); transition: all var(--dur-micro) var(--ease-love); }
+.dot { width: 8px; height: 8px; border-radius: 999px; background: var(--color-ink-soft); transition: width var(--dur-micro) var(--ease-love), background-color var(--dur-micro) var(--ease-love); }
 .dot.on { width: 22px; background: var(--color-accent); }
 .ob-actions { display: flex; gap: 10px; }
 .ob-skip { flex: 0 0 auto; border: none; background: transparent; color: var(--color-ink-3); cursor: pointer; padding: 12px; font-size: 14px; }
-.ob-next {
-  flex: 1; border: none; cursor: pointer; padding: 12px; border-radius: var(--radius-md);
-  background: var(--color-accent); color: var(--color-on-primary); font-size: 15px; font-weight: 600;
-  box-shadow: 4px 4px 8px rgba(226, 90, 104, 0.4);
-}
-.ob-next:active { transform: translateY(2px); }
+.ob-next-slot { flex: 1; }
 .ob-fade-enter-active, .ob-fade-leave-active { transition: opacity 0.3s ease; }
 .ob-fade-enter-from, .ob-fade-leave-to { opacity: 0; }
 </style>

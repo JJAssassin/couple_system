@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <transition name="poster-fade">
-      <div v-if="visible" class="qp-mask" @click.self="close">
+      <div v-if="visible" class="qp-mask" :style="posterVars" @click.self="close">
         <div ref="dialogEl" class="qp-dialog" v-bind="dialogAttrs" @click.stop>
           <div class="qp-head">
             <span class="qp-title">金句海报</span>
@@ -16,7 +16,7 @@
 
             <!-- 预览舞台：zoom 0.5 显示 750px 海报 -->
             <div class="qp-stage">
-              <div ref="posterRef" class="qp-poster">
+              <div ref="posterRef" class="qp-poster" :style="posterVars">
                 <!-- 顶栏：品牌 + 日期 -->
                 <div class="qp-top">
                   <span class="qp-brand">LOVE LETTER · 每日一句</span>
@@ -58,6 +58,7 @@ import { useMessage } from 'naive-ui';
 import { NButton } from 'naive-ui';
 import html2canvas from 'html2canvas';
 import { useDialogA11y } from '@/composables/useDialogA11y';
+import { posterVars, POSTER } from '@/assets/style/posterPalette';
 
 /**
  * QuotePoster —— 每日一句金句海报（P1-11）
@@ -123,7 +124,7 @@ async function renderPoster(): Promise<HTMLCanvasElement | null> {
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: '#f9f6f4',
+      backgroundColor: POSTER.paper,
       logging: false,
     });
     return canvas;
@@ -171,25 +172,25 @@ async function handleShare() {
 <style scoped>
 .qp-mask {
   position: fixed; inset: 0; z-index: 1000;
-  background: rgba(40, 32, 30, 0.55);
+  background: var(--po-scrim);
   display: flex; align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
 .qp-dialog {
   width: min(430px, 94vw); max-height: 92vh;
-  background: #fbf7f2; border-radius: 18px;
+  background: var(--po-paper); border-radius: 18px;
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.5);
   display: flex; flex-direction: column; overflow: hidden;
 }
 .qp-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 16px; border-bottom: 1px solid #efe6db; flex-shrink: 0;
+  padding: 12px 16px; border-bottom: 1px solid var(--po-line); flex-shrink: 0;
 }
-.qp-title { font-size: 15px; font-weight: 700; color: #4a3e39; }
+.qp-title { font-size: 15px; font-weight: 700; color: var(--po-ink); }
 .qp-close {
   width: 30px; height: 30px; border-radius: 50%; border: none;
-  background: #f0e7dc; color: #6b5d54; font-size: 20px; line-height: 1; cursor: pointer;
+  background: var(--po-sand); color: var(--po-ink2); font-size: 20px; line-height: 1; cursor: pointer;
 }
-.qp-close:hover { background: #e7dccd; }
+.qp-close:hover { background: var(--po-sand-deep); }
 .qp-body {
   padding: 16px; overflow-y: auto;
   display: flex; flex-direction: column; align-items: center;
@@ -202,7 +203,7 @@ async function handleShare() {
 .qp-stage {
   width: 100%; max-width: 375px; overflow: hidden;
   border-radius: 18px; box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.35);
-  background: #f9f6f4;
+  background: var(--po-paper);
 }
 .qp-stage .qp-poster { zoom: 0.5; }
 
@@ -210,26 +211,26 @@ async function handleShare() {
 .qp-poster {
   width: 750px; box-sizing: border-box;
   padding: 64px 64px 56px;
-  background-color: #f9f6f4;
+  background-color: var(--po-paper);
   background-image:
     radial-gradient(at 14% 0%, rgba(255, 111, 125, 0.14) 0px, transparent 46%),
     radial-gradient(at 88% 100%, rgba(216, 133, 147, 0.16) 0px, transparent 48%),
     radial-gradient(rgba(122, 100, 98, 0.08) 1px, transparent 1px);
   background-size: auto, auto, 18px 18px;
-  color: #2f2926;
+  color: var(--po-ink);
   text-align: center;
   user-select: none;
 }
 .qp-top {
   display: flex; justify-content: space-between; align-items: baseline;
   font-family: ui-monospace, "JetBrains Mono", monospace;
-  font-size: 21px; letter-spacing: 0.14em; color: #7a6462;
+  font-size: 21px; letter-spacing: 0.14em; color: var(--po-cocoa);
 }
-.qp-date { font-size: 21px; letter-spacing: 0.08em; color: #a89ba0; }
+.qp-date { font-size: 21px; letter-spacing: 0.08em; color: var(--po-ink3); }
 .qp-rule { display: flex; align-items: center; gap: 16px; margin: 30px 0 10px; }
 .qp-rule-b { margin: 6px 0 24px; }
 .qp-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(216, 133, 147, 0.55), transparent); }
-.qp-heart { font-size: 22px; color: #ff6f7d; line-height: 1; }
+.qp-heart { font-size: 22px; color: var(--po-rose); line-height: 1; }
 .qp-quote-mark {
   font-family: "Noto Serif SC", "Songti SC", "STZhongsong", "SimSun", serif;
   font-size: 150px; line-height: 0.6; color: rgba(255, 111, 125, 0.5); margin-top: 40px;
@@ -237,14 +238,14 @@ async function handleShare() {
 .qp-quote {
   font-family: "Noto Serif SC", "Songti SC", "STZhongsong", "SimSun", serif;
   font-size: 42px; font-weight: 500; line-height: 1.9; letter-spacing: 0.03em;
-  color: #2f2926; margin: 44px auto 0; max-width: 600px;
+  color: var(--po-ink); margin: 44px auto 0; max-width: 600px;
 }
 .qp-author {
   font-family: "Noto Serif SC", "Songti SC", "STZhongsong", "SimSun", serif;
-  font-size: 24px; color: #8c827a; margin-top: 24px; text-align: right;
+  font-size: 24px; color: var(--po-ink3); margin-top: 24px; text-align: right;
 }
 .qp-sign {
   font-family: ui-monospace, "JetBrains Mono", monospace;
-  font-size: 22px; letter-spacing: 0.06em; color: #7a6462; margin: 0;
+  font-size: 22px; letter-spacing: 0.06em; color: var(--po-cocoa); margin: 0;
 }
 </style>

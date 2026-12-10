@@ -1,7 +1,8 @@
 # Android APK build toolchain (compile-only).
 #
-# The web assets are synced into the native android/ project on the HOST
-# via `cap sync android` (which needs Node, so we do it on the host). This
+# 原生工程唯一真源在仓库根 mobile/android（CI 的 android-build.yml 也指向它）。
+# Web 资产由 frontend/scripts/build-android.sh 在宿主机构建后送进 mobile/www，
+# 再从 mobile/ 执行 `cap sync android`（需要 Node，故在宿主机完成）。This
 # image only provides the Android SDK + JDK to compile that native project
 # with Gradle, so it does NOT need Node.
 #

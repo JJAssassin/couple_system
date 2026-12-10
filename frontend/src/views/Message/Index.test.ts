@@ -156,4 +156,35 @@ describe('Message 乐观更新接线', () => {
     expect(hoisted.requestError).toHaveBeenCalledTimes(1);
     expect(hoisted.requestError.mock.calls[0][0]).toContain('反应');
   });
+
+  it('按类型筛选：只显示所选类型的未读/已读分组，统计保持全量口径', async () => {
+    await flushPromises();
+    // 富样本：type 1 ×3、type 3（愿望达成）、type 2（日记互动）
+    hoisted.api.listMessage.mockImplementation(async () => ({
+      items: [
+        SM(1, false),
+        SM(2, true),
+        SM(3, false),
+        SM(4, false, { messageType: 3, title: '愿望达成' }),
+        SM(5, true, { messageType: 2, title: '日记互动' }),
+      ],
+      total: 5,
+    }));
+    await (w.vm as any).onRefreshClick();
+    await flushPromises();
+
+    (w.vm as any).typeFilter = 3;
+    await flushPromises();
+    expect((w.vm as any).unreadList.map((m: { id: number }) => m.id)).toEqual([4]);
+    expect((w.vm as any).readList).toHaveLength(0);
+    // 统计瓷砖不随筛选变化（全局未读 1/3/4 共 3 条）
+    expect((w.vm as any).readAll).toHaveLength(2);
+    expect((w.vm as any).unread).toBe(3);
+
+    // 切回全部
+    (w.vm as any).typeFilter = null;
+    await flushPromises();
+    expect((w.vm as any).unreadList).toHaveLength(3); // 全量未读 1/3/4
+    expect((w.vm as any).readList).toHaveLength(2);
+  });
 });

@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import axios from 'axios';
 import api from '@/utils/request';
 import { getApiBase } from '@/config/server';
+import { clearOfflineScope } from '@/offline/queue';
 import type { ApiResult, LoginResp, UserProfile } from '@/types';
 
 // 安全说明（评审 #2）：
@@ -32,14 +33,20 @@ function safeProfileSet(p: UserProfile | null) {
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string>('');
   const profile = ref<UserProfile | null>(safeProfileGet());
+  // 401 级联时多个并发请求会同时触发退出：第一次真正打后端并清本地，
+  // 其余直接复用同一个 promise，避免「退出接口 200 后又打出 8 个 401」的噪声。
+  let signedOut = false;
+  let logoutInFlight: Promise<void> | null = null;
 
   function setAccessToken(at: string) {
     accessToken.value = at;
+    signedOut = false;
   }
   function setSession(at: string, p: UserProfile) {
     accessToken.value = at;
     profile.value = p;
     safeProfileSet(p);
+    signedOut = false;
   }
 
   async function login(userName: string, password: string) {
@@ -49,15 +56,27 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    if (logoutInFlight) return logoutInFlight;
+    if (signedOut && !accessToken.value && !profile.value) return;
+    logoutInFlight = (async () => {
+      try {
+        // 后端据 HttpOnly Cookie cl_rt 清除刷新令牌，前端无需传递任何令牌
+        await api.post('/auth/logout');
+      } catch {
+        /* 忽略错误，强制本地登出 */
+      }
+      // 退出登录必须清掉当前账号的 IndexedDB 镜像与写队列，防止下一个账号读到上一个人的离线数据。
+      await clearOfflineScope();
+      accessToken.value = '';
+      profile.value = null;
+      safeProfileSet(null);
+      signedOut = true;
+    })();
     try {
-      // 后端据 HttpOnly Cookie cl_rt 清除刷新令牌，前端无需传递任何令牌
-      await api.post('/auth/logout');
-    } catch {
-      /* 忽略错误，强制本地登出 */
+      await logoutInFlight;
+    } finally {
+      logoutInFlight = null;
     }
-    accessToken.value = '';
-    profile.value = null;
-    safeProfileSet(null);
   }
 
   /**
@@ -81,5 +100,87 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { accessToken, profile, setAccessToken, setSession, login, logout, restoreSession };
+  /**
+   * 启动期「会话就绪」：可被路由守卫 await 的幂等入口。
+   *
+   * 为什么需要它（评审 #2 · 真因修复）：
+   * refresh 后内存 accessToken 必为空（它从不落盘，这是有意的安全设计），而
+   * HttpOnly Cookie cl_rt 仍然有效。若守卫「同步」判断 !accessToken，刷新页面
+   * 时必然抢在续期完成之前判定为未登录 → 把已登录用户弹回登录页。
+   *
+   * 为什么必须是单例 promise：
+   * 守卫每次导航都会调用，后端 /auth/refresh 有按 IP 的限流；不去重就会
+   * 把桶打满（与 request.ts 里 REFRESH_COOLDOWN_MS 的顾虑同源）。
+   * 失败后进入冷却期，避免「刷新页面 → 重试 → 又被限流」的放大循环。
+   *
+   * 2026-12 补充（临时失败 ≠ 会话失效）：
+   * 原实现对**任何**失败都返回 false，而 `authGuard` 见 false 就 `return '/login'`。
+   * 于是「后端限流 429」「网关 502」「弱网超时」这类**会话本身仍然有效**的临时故障，
+   * 也会把合法用户踢回登录页 —— 与本函数存在的初衷直接矛盾。
+   * 现在：429 / 5xx / 网络层错误先做有限次退避重试；只有「后端明确拒绝令牌」
+   * （401/403/400）才立即判定为未就绪。
+   */
+  let sessionReady: Promise<boolean> | null = null;
+  let sessionFailedAt = 0;
+  const SESSION_RETRY_COOLDOWN_MS = 15_000;
+
+  /**
+   * 服务端明确表示「临时性」的故障：限流(429) / 服务端错误(5xx)。
+   * 会话本身仍然有效，值得退避重试。
+   *
+   * 注意**不含**网络层失败（无 response）：断网时重试只会让用户对着空白页干等，
+   * 且本项目已有 Service Worker 离线缓存兜底；保持原有的「直接判定未就绪」语义。
+   */
+  function isTransient(err: unknown): boolean {
+    const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+    return status === 429 || (status !== undefined && status >= 500);
+  }
+
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  async function restoreWithRetry(): Promise<boolean> {
+    // 最多 3 次尝试（1 次 + 2 次退避重试）。退避 1.2s / 2.5s —— 足以越过限流窗口的抖动，
+    // 又不会让用户对着登录页干等太久。
+    const backoff = [1200, 2500];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await restoreSession();
+        return true;
+      } catch (err) {
+        if (!isTransient(err) || attempt >= backoff.length) throw err;
+        await sleep(backoff[attempt]);
+      }
+    }
+  }
+
+  function ensureSession(): Promise<boolean> {
+    // 已有内存令牌：无需任何网络往返
+    if (accessToken.value) return Promise.resolve(true);
+    // 冷却期内：直接判定为未就绪，不再打扰后端
+    if (Date.now() - sessionFailedAt < SESSION_RETRY_COOLDOWN_MS) return Promise.resolve(false);
+    if (sessionReady) return sessionReady;
+    sessionReady = restoreWithRetry()
+      .then(() => true)
+      .catch(() => {
+        sessionFailedAt = Date.now();
+        return false;
+      })
+      .finally(() => {
+        // 失败则释放单例，允许冷却期结束后重试；
+        // 成功时 accessToken 已就位，后续调用走上面的短路分支，无需释放。
+        if (!accessToken.value) sessionReady = null;
+      });
+    return sessionReady;
+  }
+
+  return {
+    accessToken,
+    profile,
+    setAccessToken,
+    setSession,
+    login,
+    logout,
+    restoreSession,
+    ensureSession,
+  };
 });

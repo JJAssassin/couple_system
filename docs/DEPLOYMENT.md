@@ -99,3 +99,54 @@ docker compose up -d --build backend frontend
 
 - 数据卷：`mysql-data` / `redis-data` / `uploads-data` / `data-protection-keys`
 - 每日 02:30 自动备份 + 健康巡检：见 [运维手册 OPS.md](OPS.md)
+
+## 8. 腾讯地图 Key 代理部署（推荐方案）
+
+已选定**自有服务器 Nginx 代理**：Key 只存在于服务器环境变量，前端 `_TMapSecurityConfig` 只拿到 `serviceHost`，SDK URL 不带 `key`。WorkBuddy 预览仍走运行时注入的本地代理，无需改动。
+
+### 8.1 申请 Key
+- 腾讯位置服务控制台 → 应用管理 → 创建应用（Web 端）→ 添加 Key → 勾选 **JavaScript API GL**；用到 `libraries=service` 再勾 WebService API。
+- 域名白名单填实际部署域名；本地开发填 `localhost,127.0.0.1`；**不要填 `*`**。
+
+### 8.2 构建与运行
+```bash
+cd frontend
+docker build \
+  --build-arg VITE_TMAP_SERVICE_HOST=https://你的域名/_TMapService \
+  -t couple-frontend .
+
+docker run -d --name couple-frontend \
+  -e TMAP_KEY=你的Key \
+  -p 8080:80 couple-frontend
+```
+- `VITE_TMAP_SERVICE_HOST`：构建期注入前端，只决定代理地址，不含 Key。
+- `TMAP_KEY`：运行期注入容器，由 `docker-entrypoint.sh` + `envsubst` 写进 nginx location，不落镜像层。
+- 未设置 `TMAP_KEY` 时 `/_TMapService` 返回 503，前端显示「地图未配置」提示，不会白屏。
+
+### 8.3 代理路径
+`frontend/nginx/tmap-proxy.conf.template` 按腾讯官方方案转发 4 个路径：`/_TMapService`、`/checkKey`、`/oversea`、`/service`。
+
+### 8.4 验证
+```bash
+curl -I https://你的域名/_TMapService/checkKey   # 不应返回 503
+```
+打开足迹页地图正常显示；DevTools 里 `map.qq.com/api/gljs` 不带 `key=`，源码中也搜不到可用 Key。
+
+### 8.5 回退与其他模式
+- WorkBuddy 预览：占位符自动替换，零配置；
+- 自申请 Key：仅设置 `VITE_TMAP_KEY`，前端 URL 带 key，适合本地/内部验证，公网商用请改回代理；
+- `security-headers.conf` 已把 `geolocation` 改为 `(self)`，否则足迹打点会被浏览器 Permissions-Policy 拦截。
+
+## 9. 告警规则（阶段一 2.6 · 6.5）
+
+`deploy/prometheus/alerts.yml` 提供 5 条开箱即用规则：
+
+| 告警 | 触发条件 |
+|---|---|
+| `CoupleLoveHigh5xxRate` | HTTP 5xx 占比 > 5% 持续 3 分钟 |
+| `CoupleLoveNotificationFailureRate` | 外部通知失败率 > 10% 持续 5 分钟（站内消息不受影响） |
+| `CoupleLoveLoginFailureSpike` | 登录失败率 > 50% 持续 3 分钟（疑似撞库） |
+| `CoupleLoveScheduledJobStalled` | `couplelove_jobs_heartbeat_total` 5 分钟无增长（定时任务停摆） |
+| `CoupleLoveServiceDown` | 后端实例 `up == 0` 持续 1 分钟 |
+
+接入方式：把这份规则挂载到 Prometheus 的 `rule_files`，并配置抓取任务 `job="couple-love-api"` 指向 `http://backend:5199/metrics`。指标只含枚举标签与计数，不含用户 ID、用户名、IP 或通知标题。
