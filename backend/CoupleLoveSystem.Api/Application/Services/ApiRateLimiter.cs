@@ -1,4 +1,5 @@
 using CoupleLoveSystem.Infrastructure.Cache;
+using Microsoft.Extensions.Configuration;
 
 namespace CoupleLoveSystem.Application.Services;
 
@@ -14,8 +15,22 @@ namespace CoupleLoveSystem.Application.Services;
 public class ApiRateLimiter
 {
     private readonly ICacheService _cache;
+    private readonly bool _disabled;
 
-    public ApiRateLimiter(ICacheService cache) => _cache = cache;
+    /// <summary>
+    /// 构造时可选注入配置：CI/E2E 用 `RateLimit__Disabled=true` 显式关闭限速。
+    ///
+    /// 为什么必须关：refresh 是匿名端点、按 IP 分区（20 次/分钟），而 E2E 的 9 个用例
+    /// 共用 127.0.0.1 且每个用例都要整页加载多次（登录 reload + 16 页可达），
+    /// 一分钟内的 refresh 远超 20 次 ⇒ 随机某个用例拿到 429 ⇒ 会话续期失败被踢回 /login，
+    /// 表现为「写日记按钮找不到」这类无头案。生产环境不设该开关，防护保持不变。
+    /// 可选参数保证单元测试里的直接构造无需改动。
+    /// </summary>
+    public ApiRateLimiter(ICacheService cache, IConfiguration? configuration = null)
+    {
+        _cache = cache;
+        _disabled = configuration?.GetValue<bool>("RateLimit:Disabled") ?? false;
+    }
 
     private sealed class CounterBox
     {
@@ -59,6 +74,7 @@ public class ApiRateLimiter
     /// <summary>尝试放行一次请求；超限返回 false。partition 为限速分区键（IP 或用户 Id）。</summary>
     public async Task<bool> TryAsync(string policy, string partition, CancellationToken ct = default)
     {
+        if (_disabled) return true; // CI/E2E 显式关闭，避免同 IP 多用例互相挤占 refresh 配额
         var (limit, window) = PolicyOf(policy);
         if (limit == int.MaxValue) return true;
 

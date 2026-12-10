@@ -238,6 +238,10 @@ jobs:
           # 连接串指向 service container；JWT 用上方注入的临时 RSA 私钥。
           ASPNETCORE_ENVIRONMENT: Development
           TokenStore__Provider: InMemory
+          # E2E 9 个用例共用 127.0.0.1、各用例反复整页加载会触发 /api/auth/refresh
+          # 的 20 次/分钟/IP 限速（429 → 会话续期失败 → 被踢回 /login → 按钮找不到）。
+          # 仅测试环境关闭，生产不设此开关。
+          RateLimit__Disabled: 'true'
           ConnectionStrings__MySql: "Server=127.0.0.1;Port=3306;Database=couple_love;User=app;Password=apppass;CharSet=utf8mb4;SslMode=None;AllowPublicKeyRetrieval=true;"
         run: |
           dotnet run --project backend/CoupleLoveSystem.Api --urls http://localhost:5199 > /tmp/backend.log 2>&1 &
