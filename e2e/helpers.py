@@ -1,0 +1,122 @@
+"""
+E2E 公共辅助：登录、错误收集、断言包装。
+
+关键：原巡检脚本用 print 报告失败但不抛异常 —— 作为测试毫无意义。
+这里所有断言都真正 fail，CI 才能拦住回归。
+"""
+
+import asyncio
+from contextlib import asynccontextmanager
+from playwright.async_api import async_playwright
+
+from config import BASE_URL, BROWSER_CHANNEL, HEADLESS, USER_A, PASSWORD
+
+
+class E2EError(AssertionError):
+    pass
+
+
+@asynccontextmanager
+async def browser_session(viewport=None):
+    """统一创建浏览器/上下文，自动收集 pageerror 与 console error。"""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS)
+        ctx = await browser.new_context(
+            viewport=viewport or {"width": 1440, "height": 900},
+            device_scale_factor=1,
+        )
+        errors = []
+        page = await ctx.new_page()
+        page.on("pageerror", lambda e: errors.append(f"PAGEERROR {page.url}: {e}"))
+
+        def on_console(m):
+            if m.type != "error":
+                return
+            text = m.text
+            # 登录页的 401 是**设计内行为**：authGuard/ensureSession 冷启动时会试探
+            # /api/auth/refresh，未登录返回 401 后走登录流程。这是会话探测，不是故障。
+            # 原巡检脚本把这类 console error 全算失败，会产生 4 个假阳性。
+            if "/login" in page.url and "401 (Unauthorized)" in text:
+                return
+            errors.append(f"CONSOLE {m.type} {page.url}: {text}")
+
+        page.on("console", on_console)
+
+        try:
+            yield browser, ctx, page, errors
+        finally:
+            await browser.close()
+
+
+async def login(page, username=USER_A, password=PASSWORD):
+    """登录并等待进入 home。表单有默认值，这里显式填写以防种子变化。"""
+    await page.goto(f"{BASE_URL}/login", wait_until="networkidle")
+
+    # 用户名/密码输入框（登录页 id 固定，比 label 定位稳定）
+    user_input = page.locator("#login-user")
+    pass_input = page.locator("#login-pass")
+    if await user_input.count():
+        await user_input.fill(username)
+    if await pass_input.count():
+        await pass_input.fill(password)
+
+    await page.click("button[type=submit]")
+    await page.wait_for_url("**/home", timeout=20000)
+
+    # 跳过引导：直接注入标记比点按钮可靠（点击可能受动画/遮挡影响）
+    await page.evaluate("localStorage.setItem('cl_onboarded','1')")
+    # SignalR 长连接会让 networkidle 偶发永远等不到；这里只等 DOM 就绪，
+    # 再由显式延时保证 SPA 渲染完成，避免把「连接保活」误判成「页面没加载完」。
+    await page.reload(wait_until="domcontentloaded")
+    await page.wait_for_timeout(1200)
+
+
+async def assert_no_horizontal_overflow(page, label=""):
+    """移动端最容易出现横向溢出 —— 逐页检查。"""
+    overflow = await page.evaluate(
+        "document.documentElement.scrollWidth - window.innerWidth")
+    if overflow > 1:
+        raise E2EError(f"{label} 横向溢出 {overflow}px")
+
+
+def assert_no_runtime_errors(errors, label=""):
+    if errors:
+        raise E2EError(f"{label} 运行时错误:\n" + "\n".join(errors[:20]))
+
+
+async def cleanup_e2e_diaries(ctx):
+    """删除 E2E 写入的占位日记（标题为固定前缀 + 纯数字时间戳）。
+
+    这些日记每次运行标题都不同，会让日记页的视觉回归基线持续漂移。
+    清理失败不应把测试判红，因此这里吞掉异常并交给调用方提示。
+    """
+    prefixes = ("E2E验证", "离线同步验证", "移动端验证")
+    try:
+        auth = await ctx.request.post(
+            f"{BASE_URL}/api/auth/login",
+            data={"userName": USER_A, "password": PASSWORD},
+        )
+        token = (await auth.json())["data"]["accessToken"]
+        headers = {"Authorization": f"Bearer {token}"}
+        resp = await ctx.request.get(
+            f"{BASE_URL}/api/diary/list?page=1&pageSize=200",
+            headers=headers,
+        )
+        items = (await resp.json())["data"]["items"]
+        removed = 0
+        for item in items:
+            title = item.get("title", "")
+            for prefix in prefixes:
+                suffix = title[len(prefix):] if title.startswith(prefix) else ""
+                if suffix.isdigit():
+                    await ctx.request.delete(
+                        f"{BASE_URL}/api/diary/delete",
+                        params={"id": item["id"]},
+                        headers=headers,
+                    )
+                    removed += 1
+                    break
+        return removed
+    except Exception:
+        return 0
+

@@ -29,6 +29,8 @@ vitest.config.ts.timestamp-*.mjs
 .tmp/
 _tmp_*
 .trash_*.bak
+.vitest-tmp*/
+*.err
 
 # ===== Secrets / credentials (NEVER commit) =====
 # RSA private key used to sign JWT — leaking this defeats all auth
@@ -38,6 +40,11 @@ secrets/
 *.key
 .env
 !.env.example
+# Android/iOS signing material — never commit
+*.keystore
+.android-keystore.env
+*.p8
+*.p12
 # Docker bind-mounted runtime data (volumes)
 data/
 

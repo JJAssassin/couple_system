@@ -1,0 +1,24 @@
+# 腾讯位置服务 JavaScript API GL —— 官方 Key 代理转发方案
+# 由 docker-entrypoint.sh 用 envsubst '${TMAP_KEY}' 生成最终配置；
+# Key 只存在于服务器环境变量，前端源码与网络请求都不含 key 参数。
+# 本片段被 include 在 nginx.conf 的 server{} 内，只能写 location 块。
+
+location /_TMapService {
+    set $args "$args&key=${TMAP_KEY}";
+    proxy_pass https://pr.map.qq.com/pingd?appid=jsapi_v3;
+}
+
+location /_TMapService/checkKey {
+    set $args "$args&key=${TMAP_KEY}";
+    proxy_pass https://apikey.map.qq.com/mkey/index.php/mkey/check;
+}
+
+location /_TMapService/oversea {
+    set $args "$args&apikey=${TMAP_KEY}";
+    proxy_pass https://overseactrl.map.qq.com;
+}
+
+location /_TMapService/service {
+    set $args "$args&key=${TMAP_KEY}";
+    proxy_pass https://apis.map.qq.com/ws;
+}

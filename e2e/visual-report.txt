@@ -1,0 +1,5 @@
+login: rms=0.00 changed=0.0000% PASS
+home: rms=0.00 changed=0.0000% PASS
+diary: rms=0.00 changed=0.0000% PASS
+footprint: rms=0.00 changed=0.0000% PASS
+stats: rms=0.00 changed=0.0000% PASS

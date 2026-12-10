@@ -1,0 +1,59 @@
+groups:
+  - name: couplelove-basic
+    rules:
+      - alert: CoupleLoveHigh5xxRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          /
+          sum(rate(http_server_request_duration_seconds_count[5m]))
+          > 0.05
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API 5xx 错误率超过 5%"
+          description: "检查后端日志与 /health/ready，可能是数据库或外部渠道异常。"
+
+      - alert: CoupleLoveNotificationFailureRate
+        expr: |
+          sum(rate(couplelove_notify_deliveries_total{status="failed"}[10m]))
+          /
+          clamp_min(sum(rate(couplelove_notify_deliveries_total[10m])), 0.001)
+          > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "通知投递失败率超过 10%"
+          description: "站内消息仍会落库；检查 APNs/FCM/SMTP 配置与凭据。"
+
+      - alert: CoupleLoveLoginFailureSpike
+        expr: |
+          sum(rate(couplelove_auth_login_failures_total[5m]))
+          /
+          clamp_min(sum(rate(couplelove_auth_login_count_total[5m])), 0.001)
+          > 0.5
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "登录失败率超过 50%"
+          description: "疑似撞库或登录故障；检查限速与认证日志（不记录用户名标签）。"
+
+      - alert: CoupleLoveScheduledJobStalled
+        expr: increase(couplelove_jobs_heartbeat_total[5m]) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "定时任务停摆超过 5 分钟"
+          description: "纪念日提醒与私密留言解锁可能不再触发；检查 ScheduledHostedService 与分布式锁。"
+
+      - alert: CoupleLoveServiceDown
+        expr: up{job="couple-love-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "后端实例不可抓取"
+          description: "检查 /health/live 与容器状态。"
