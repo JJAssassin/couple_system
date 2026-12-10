@@ -164,10 +164,12 @@ jobs:
       - name: 失败诊断
         if: failure()
         run: |
-          echo "----- backend 异常堆栈（过滤 OpenTelemetry 刷屏）-----"
-          grep -A 40 -E "未处理异常|Unhandled exception|fail:|MySqlException|Exception" /tmp/backend.log | grep -vE "Activity\.|telemetry\.|Resource associated|service\.name" | head -120 || true
-          echo "----- backend startup log (tail) -----"
-          tail -n 40 /tmp/backend.log || true
+          echo "----- Serilog 文件日志（异常真正落点）-----"
+          for f in logs/couple-*.log backend/logs/couple-*.log backend/CoupleLoveSystem.Api/logs/couple-*.log; do
+            if [ -f "$f" ]; then echo "### $f"; grep -a -A 30 -E "未处理异常|Unhandled exception|\[ERR\]|\[FTL\]|MySqlException" "$f" | tail -80; fi
+          done
+          echo "----- backend stdout (tail) -----"
+          tail -n 30 /tmp/backend.log || true
 
   # E2E：真实浏览器跑核心链路（阶段一 2.5）。
   # 复用 integration job 已验证的构建产物思路：后端 + 前端 dev server 同时起，
@@ -258,7 +260,9 @@ jobs:
       - name: 失败诊断
         if: failure()
         run: |
-          echo "----- backend 异常堆栈（过滤 OpenTelemetry 刷屏）-----"
-          grep -A 40 -E "未处理异常|Unhandled exception|fail:|MySqlException|Exception" /tmp/backend.log | grep -vE "Activity\.|telemetry\.|Resource associated|service\.name" | head -120 || true
-          echo "----- backend log (tail) -----"; tail -n 40 /tmp/backend.log || true
+          echo "----- Serilog 文件日志（异常真正落点）-----"
+          for f in logs/couple-*.log backend/logs/couple-*.log backend/CoupleLoveSystem.Api/logs/couple-*.log; do
+            if [ -f "$f" ]; then echo "### $f"; grep -a -A 30 -E "未处理异常|Unhandled exception|\[ERR\]|\[FTL\]|MySqlException" "$f" | tail -80; fi
+          done
+          echo "----- backend stdout (tail) -----"; tail -n 30 /tmp/backend.log || true
           echo "----- frontend log -----"; tail -n 80 /tmp/frontend.log || true
