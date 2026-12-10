@@ -10,3 +10,14 @@ When adding a new couple-domain entity that should broadcast changes:
 4. Never duplicate the aggregate module list inline in Stats or Timeline; always import and reuse `AGGREGATE_SYNC_MODULES`.
 
 Rationale: Stats and Timeline are aggregate views. Keeping one shared array prevents module-name drift and silent real-time sync gaps like `dateplan`/`timeline`.
+
+## finesse 设计技能家族（自动调用约定）
+
+本项目已安装 4 个 finesse 系列 Skill（位于用户技能目录 `.user_skills/`，豆包会话自动发现；Cursor 按本节约定调用）。涉及界面/工作台/视频/术语的需求必须调用对应 Skill，不要跳过直接手写：
+
+1. **finesse-ui**（UI/视觉设计）：新建或重做页面、组件、H5、落地页、仪表盘、后台界面时，先 Read `finesse-ui/SKILL.md` 并按其流程执行（先读 brief → 定 register → 反廉价自检）。
+2. **finesse-brief**（工作台架构）：用户要求设计"工作台 / 后台 / 控制台 / CRM / 看板 / 每日回访页"时，先用它产出 `.workbench/spec.md`，再交给 finesse-ui 建界面。
+3. **frame-smith**（视频动效）：制作宣传片、视频动效、竖屏短视频时使用；它需要 Remotion / hyperframe 运行时，触发时按其引导安装。
+4. **finesse-term**（术语对齐）：用户用口语描述界面问题（如"底部按钮被黑条挡住"）时，按 `finesse-term/SKILL.md` 检索术语并输出术语提示；必要时生成 `.finesse/lexicon.md` 对齐表。
+
+调用前必须先 Read 对应 Skill 的 `SKILL.md`，禁止只凭描述执行。
