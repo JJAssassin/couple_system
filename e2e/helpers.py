@@ -65,6 +65,14 @@ async def login(page, username=USER_A, password=PASSWORD):
 
     # 跳过引导：直接注入标记比点按钮可靠（点击可能受动画/遮挡影响）
     await page.evaluate("localStorage.setItem('cl_onboarded','1')")
+    # 关闭节日彩蛋弹窗：CI 全新库的种子纪念日可能命中当天，彩蛋浮层会遮挡
+    # 「写日记」等主操作按钮导致 click 超时。与引导标记同理，直接注入当天已读标记，
+    # 模拟用户已关闭（生产用户行为不受影响，仅测试环境预设）。
+    await page.evaluate("""() => {
+      const d = new Date();
+      const key = 'cl_egg_' + d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      localStorage.setItem(key, '1');
+    }""")
     # SignalR 长连接会让 networkidle 偶发永远等不到；这里只等 DOM 就绪，
     # 再由显式延时保证 SPA 渲染完成，避免把「连接保活」误判成「页面没加载完」。
     await page.reload(wait_until="domcontentloaded")

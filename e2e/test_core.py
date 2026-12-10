@@ -86,9 +86,6 @@ async def test_diary_create_and_visible():
             await page.wait_for_timeout(500)
 
             title = f"E2E验证{int(asyncio.get_event_loop().time())}"
-            # CI 诊断：确认 /diary 页面实际渲染内容（按钮是否出现、是否被路由守卫挡回登录页）
-            diag_buttons = await page.locator("button").all_text_contents()
-            print(f"[DIAG /diary] url={page.url} buttons={[b.strip() for b in diag_buttons][:20]} body={(await page.locator('body').inner_text())[:300]}", flush=True)
             await page.get_by_role("button", name="写日记").first.click()
             await page.wait_for_timeout(500)
 
