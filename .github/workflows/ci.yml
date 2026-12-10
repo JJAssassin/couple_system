@@ -232,10 +232,7 @@ jobs:
 
       - name: 启动后端 + 前端并跑 E2E
         env:
-          # ubuntu-latest 预装 Google Chrome。用系统 Chrome（与本地 9/9 通过的引擎一致），
-          # 避免 Playwright 自带 Chromium 对中文 accessible name 的 get_by_role 匹配差异
-          # （CI 上曾出现「写日记/地点足迹」等中文按钮 role 定位 30s 超时，本地 Chrome 正常）。
-          E2E_BROWSER: chrome
+          E2E_BROWSER: ''
           E2E_BASE_URL: http://127.0.0.1:5174
           # 后端在 CI 无 Redis / 无 User Secrets：必须 Development + InMemory TokenStore，
           # 连接串指向 service container；JWT 用上方注入的临时 RSA 私钥。
