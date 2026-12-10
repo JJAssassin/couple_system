@@ -168,8 +168,8 @@ jobs:
           for f in logs/couple-*.log backend/logs/couple-*.log backend/CoupleLoveSystem.Api/logs/couple-*.log; do
             if [ -f "$f" ]; then echo "### $f"; grep -a -A 30 -E "未处理异常|Unhandled exception|\[ERR\]|\[FTL\]|MySqlException" "$f" | tail -80; fi
           done
-          echo "----- backend stdout (tail) -----"
-          tail -n 30 /tmp/backend.log || true
+          echo "----- backend stdout 非OTel全行（找异常/fail/启动）-----"
+          grep -avE "Activity\.|telemetry\.|Resource associated|service\.name|^\s*$|^[A-Za-z0-9+/]{60,}={0,2}$|-----BEGIN|-----END" /tmp/backend.log | head -200 || true
 
   # E2E：真实浏览器跑核心链路（阶段一 2.5）。
   # 复用 integration job 已验证的构建产物思路：后端 + 前端 dev server 同时起，
@@ -264,5 +264,6 @@ jobs:
           for f in logs/couple-*.log backend/logs/couple-*.log backend/CoupleLoveSystem.Api/logs/couple-*.log; do
             if [ -f "$f" ]; then echo "### $f"; grep -a -A 30 -E "未处理异常|Unhandled exception|\[ERR\]|\[FTL\]|MySqlException" "$f" | tail -80; fi
           done
-          echo "----- backend stdout (tail) -----"; tail -n 30 /tmp/backend.log || true
+          echo "----- backend stdout 非OTel全行（找异常/fail/启动）-----"
+          grep -avE "Activity\.|telemetry\.|Resource associated|service\.name|^\s*$|^[A-Za-z0-9+/]{60,}={0,2}$|-----BEGIN|-----END" /tmp/backend.log | head -200 || true
           echo "----- frontend log -----"; tail -n 80 /tmp/frontend.log || true
