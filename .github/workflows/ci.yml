@@ -173,6 +173,23 @@ jobs:
   e2e:
     name: E2E 核心链路 (Playwright)
     runs-on: ubuntu-latest
+    # 与 integration job 同款 MySQL service —— E2E 登录 partner_a/partner_b 依赖
+    # 后端 MigrateAsync 自动建库 + Seed 种子账号；无库会导致后端启动即失败。
+    services:
+      mysql:
+        image: mysql:8.0.39
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: couple_love
+          MYSQL_USER: app
+          MYSQL_PASSWORD: apppass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -prootpass"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
 
@@ -213,6 +230,11 @@ jobs:
         env:
           E2E_BROWSER: ''
           E2E_BASE_URL: http://127.0.0.1:5174
+          # 后端在 CI 无 Redis / 无 User Secrets：必须 Development + InMemory TokenStore，
+          # 连接串指向 service container；JWT 用上方注入的临时 RSA 私钥。
+          ASPNETCORE_ENVIRONMENT: Development
+          TokenStore__Provider: InMemory
+          ConnectionStrings__MySql: "Server=127.0.0.1;Port=3306;Database=couple_love;User=app;Password=apppass;CharSet=utf8mb4;SslMode=None;AllowPublicKeyRetrieval=true;"
         run: |
           dotnet run --project backend/CoupleLoveSystem.Api --urls http://localhost:5199 > /tmp/backend.log 2>&1 &
           BGPID=$!
