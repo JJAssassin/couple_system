@@ -790,3 +790,16 @@ OTel 自动：http_server_request_duration_seconds_bucket{...http_route="api/aut
 - 推送后 GitHub Actions 自动触发 CI + Android Build workflow。
 
 **结论**：仓库现已可独立 clone 构建，消除了多会话累积成果的丢失风险与默认分支空仓库的误导。公钥推送使用既有 SSH 凭据，签名私钥仍不入库。
+
+### 8.23 CI 推送后验证与 E2E job 修复（2026-12-10）
+
+**推送后 GitHub Actions 结果**：后端构建测试 ✅、前端测试/类型/构建/体积门禁 ✅、Android Build ✅、iOS Build ✅；两个 job 失败：
+1. **E2E 核心链路**（本次 8.22 新增的 job）—— 根因：漏配 MySQL service container 与后端环境变量（`ASPNETCORE_ENVIRONMENT=Development` / `TokenStore__Provider=InMemory` / `ConnectionStrings__MySql`），CI 无 Redis/Secrets 导致后端启动即失败。**已修复**：补齐与 integration job 同款 MySQL service + env，推送后重跑验证。
+2. **全栈集成冒烟** —— 历史遗留：GitHub 上自 2026-09-03 起所有 CI run 均 failure（本次入库前 f461224 亦 failure），非本次引入。无仓库 admin 权限读取 job 日志，无法进一步定位。
+
+**本地对照验证**（确认非代码问题）：
+- 用 Development + InMemory TokenStore + 临时 RSA 私钥启动后端，本地已有库冒烟 **45/45 通过**；
+- 用 root 新建**全新空库** `couple_love_ci_repro`（不碰现有 couple_love 数据），验证 `MigrateAsync` 自动应用全部迁移（含本次入库的 AddNotificationSystem / AddPlaceVisits）后启动正常，冒烟同样 **45/45 通过**；
+- 结论：从零建库 + 全量写闭环在本地完全通过，CI 失败为 GitHub Actions 环境/配置问题，非源码回归。复现用后端进程、空库连接、临时文件均已清理，MySQL 服务恢复原始停止状态。
+
+**待办（需仓库 admin 或后续）**：集成冒烟 job 的 CI 环境失败根因——有 admin 权限时用 `gh run view <id> --log-failed` 读取 `/tmp/backend.log` 诊断输出后针对性修复。
