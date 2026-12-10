@@ -64,9 +64,11 @@ public class GlobalExceptionMiddleware
             // 生产环境绝不下发，杜绝内部细节泄露。
             if (code == ErrorCode.ServerError && _env.IsDevelopment())
             {
-                var diag = $"{ex.GetType().Name}: {ex.Message}";
-                if (diag.Length > 1000) diag = diag[..1000];
-                ctx.Response.Headers["X-Diag-Error"] = diag;
+                ctx.Response.Headers["X-Diag-Error"] =
+                    Truncate($"{ex.GetType().Name}: {ex.Message}", 500).Replace("\n", " | ");
+                var stack = ex.StackTrace ?? string.Empty;
+                // 堆栈前段含最内层抛出行，最有用；header 有长度上限，取前 1500 字符。
+                ctx.Response.Headers["X-Diag-Stack"] = Truncate(stack, 1500).Replace("\n", " | ");
             }
 
             try
@@ -86,4 +88,6 @@ public class GlobalExceptionMiddleware
             }
         }
     }
+
+    private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
 }

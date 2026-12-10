@@ -73,10 +73,14 @@ def call(method: str, path: str, token: str | None = None, body=None):
     except urllib.error.HTTPError as e:
         raw = e.read().decode("utf-8", "replace")
         status = e.code
-        # 开发环境下后端的诊断头（X-Diag-Error）：CI runner 日志静默时用它定位 500 根因
-        diag = e.headers.get("X-Diag-Error") if e.headers else None
-        if diag:
-            raw += f" [X-Diag-Error: {diag}]"
+        # 开发环境下后端的诊断头：CI runner 日志静默时用它定位 500 根因
+        if e.headers:
+            diag = e.headers.get("X-Diag-Error")
+            stack = e.headers.get("X-Diag-Stack")
+            if diag:
+                raw += f" [X-Diag-Error: {diag}]"
+            if stack:
+                raw += f" [X-Diag-Stack: {stack}]"
     except Exception as e:  # 网络层错误（连接拒绝等）
         raise
     parsed = None
