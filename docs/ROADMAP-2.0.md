@@ -821,4 +821,21 @@ OTel 自动：http_server_request_duration_seconds_bucket{...http_route="api/aut
 
 **验证**：CI 集成冒烟从长期 failure 转为 **success（45/45）**，登录 partner_a 成功；后端 283/283。
 
-**E2E 后续**：Jwt 修复后 E2E 从 0/9 提升到 4/9（登录/错误密码/16页可达/移动端无溢出 PASS），剩余 5 项卡在 `get_by_role` 匹配中文按钮名 30s 超时；本地系统 Chrome 9/9 通过，CI Playwright Chromium 差异，已改 CI 用系统 Chrome 验证中。
+**E2E 后续**：Jwt 修复后 E2E 从 0/9 提升到 4/9（登录/错误密码/16页可达/移动端无溢出 PASS），剩余 5 项卡在 `get_by_role` 匹配中文按钮名 30s 超时；本地系统 Chrome 9/9 通过，CI Playwright Chromium 差异，一度改 CI 用系统 Chrome，后证伪并撤销（见 8.25）。
+
+### 8.25 E2E 5 项 click 超时的真正根因与修复（2026-12-10）
+
+**定位过程**：
+1. 失败日志显示 `locator resolved to <button ...>` —— 元素**找得到**，排除「中文 accessible name 匹配不到」的初判；系统 Chrome 替换实验证伪后已撤销，`E2E_BROWSER` 恢复为空（Playwright 自带 Chromium）。
+2. 在测试里临时 dump `/diary` 页按钮列表，得到 `['', '', '写日记', '全部', '我写的', '对方写的', '写日记', '开心收下 💞']`。多出的「开心收下 💞」来自 `FestivalEgg.vue` 的 `.egg-mask` 全屏浮层（`position:fixed; inset:0; z-index:2000`），它拦截了后续所有 click。
+3. 8.21 的 P0 修复把彩蛋从废弃的 `localStorage('cl_at')` 改用 `authStore.accessToken`，彩蛋恢复正常触发；CI 全新库种子纪念日命中当天时弹出，于是以「测试回归」形式暴露。
+4. 错误详情被 `record(..., str(ex)[:150~200])` 截断，Playwright 的 `intercepts pointer events` 等关键信息看不到 —— 诊断能力本身也是缺陷。
+
+**第一次修复无效**：`e2e/helpers.py` 注入了 `cl_egg_2026-12-10`，但 `FestivalEgg.vue` 的 `dayKey` 实际是 `` `${年}-${MM}${DD}` ``（月日连写，如 `2026-1210`），key 逐字符不匹配，彩蛋照常弹出，CI 仍 4/9。
+
+**最终修复**（commit `7732563`）：
+- 测试注入 key 改为与组件实现逐字符一致的 `cl_egg_YYYY-MMDD`；
+- 登录 reload 后兜底检测 `.egg-btn` 并主动关闭，防御时序/时区差异；
+- 失败详情输出放宽到 `[:3000]`，保留 Playwright 完整 call log。
+
+**验证**：CI run `48501267802` 全部 job 结果待补。

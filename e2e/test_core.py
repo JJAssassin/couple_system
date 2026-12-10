@@ -19,7 +19,7 @@ from config import BASE_URL, PAGES, MOBILE_PAGES, USER_A, USER_B, PASSWORD
 from helpers import (
     browser_session, login, assert_no_horizontal_overflow,
     assert_no_runtime_errors, cleanup_e2e_diaries, E2EError,
-    click_switch_button,
+    click_switch_button, click_with_diag,
 )
 
 results = []
@@ -87,7 +87,7 @@ async def test_diary_create_and_visible():
             await page.wait_for_timeout(500)
 
             title = f"E2E验证{int(asyncio.get_event_loop().time())}"
-            await page.get_by_role("button", name="写日记").first.click()
+            await click_with_diag(page, page.get_by_role("button", name="写日记").first, "写日记按钮")
             await page.wait_for_timeout(500)
 
             # LoveInput 渲染原生 input，placeholder 稳定
@@ -98,7 +98,7 @@ async def test_diary_create_and_visible():
             save = page.get_by_role("button", name="保存")
             if await save.count() == 0:
                 raise E2EError("未找到保存按钮")
-            await save.first.click()
+            await click_with_diag(page, save.first, "保存按钮")
             await page.wait_for_timeout(1200)
 
             # 刷新后标题仍存在 —— 证明真的落库了，而不是前端乐观更新
@@ -123,7 +123,7 @@ async def test_offline_diary_queue_replay():
 
             title = f"离线同步验证{int(time.time())}"
             await ctx.set_offline(True)
-            await page.get_by_role("button", name="写日记").first.click()
+            await click_with_diag(page, page.get_by_role("button", name="写日记").first, "写日记按钮")
             await page.locator("input[placeholder='今天发生了什么…']").fill(title)
             await page.locator("textarea[placeholder='写下你的心情与故事']").fill("离线写入，联网后自动同步")
             await page.get_by_role("button", name="保存").first.click()
@@ -176,7 +176,7 @@ async def test_notification_settings_page():
             assert await toggles.count() > 0, "缺少推送通知开关"
 
             # 切一次再切回，验证能保存且不报错
-            await toggles.first.click()
+            await click_with_diag(page, toggles.first, "推送通知开关")
             await page.wait_for_timeout(400)
             assert_no_runtime_errors(errors, "通知设置")
             record("通知设置页可渲染且开关可操作", True)
@@ -214,7 +214,7 @@ async def test_mobile_core_path():
             await page.goto(f"{BASE_URL}/diary", wait_until="networkidle")
             await page.wait_for_timeout(500)
             title = f"移动端验证{int(time.time())}"
-            await page.get_by_role("button", name="写日记").first.click()
+            await click_with_diag(page, page.get_by_role("button", name="写日记").first, "写日记按钮")
             await page.wait_for_timeout(400)
             await page.locator("input[placeholder='今天发生了什么…']").fill(title)
             await page.locator("textarea[placeholder='写下你的心情与故事']").fill("移动端 E2E 内容")

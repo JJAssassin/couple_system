@@ -88,6 +88,29 @@ async def login(page, username=USER_A, password=PASSWORD):
         await egg_btn.first.click()
 
 
+async def dom_snapshot(page):
+    """失败时的页面快照：URL + 可见按钮 + 正文摘要，用于区分登录态/骨架屏/白屏。"""
+    try:
+        return await page.evaluate("""() => ({
+          url: location.href,
+          buttons: Array.from(document.querySelectorAll('button'))
+            .map(b => (b.textContent || '').trim()).filter(Boolean).slice(0, 40),
+          text: (document.body.innerText || '').slice(0, 600)
+        })""")
+    except Exception as ex:
+        return f"DOM 快照失败: {ex}"
+
+
+async def click_with_diag(page, locator, label, timeout=15000):
+    """带 DOM 诊断的点击：按钮在 timeout 内没渲染出来时输出页面快照，
+    避免只剩一句 `waiting for locator...` 无从判断是登录失效、骨架屏还是白屏。"""
+    try:
+        await locator.wait_for(state="visible", timeout=timeout)
+    except Exception:
+        raise E2EError(f"{label} 未渲染，DOM 诊断: {await dom_snapshot(page)}")
+    await locator.click()
+
+
 async def click_switch_button(page, text, label):
     """点击 `.view-switch` 中的指定按钮。
 
