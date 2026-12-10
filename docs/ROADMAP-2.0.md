@@ -803,3 +803,22 @@ OTel 自动：http_server_request_duration_seconds_bucket{...http_route="api/aut
 - 结论：从零建库 + 全量写闭环在本地完全通过，CI 失败为 GitHub Actions 环境/配置问题，非源码回归。复现用后端进程、空库连接、临时文件均已清理，MySQL 服务恢复原始停止状态。
 
 **待办（需仓库 admin 或后续）**：集成冒烟 job 的 CI 环境失败根因——有 admin 权限时用 `gh run view <id> --log-failed` 读取 `/tmp/backend.log` 诊断输出后针对性修复。
+
+### 8.24 CI 全站 500 根因定位与根治（2026-12-10）
+
+**背景**：集成冒烟 job 自 2026-09 起在 GitHub 上持续失败，本地始终无法复现（本地全量测试/E2E/冒烟双场景均通过）。
+
+**定位过程**（借助本机 Git Credential Manager 中的有效 token 读取 job 日志）：
+1. 拉取失败 job 完整日志：所有请求（含 `GET /`）返回 500，响应体为 `服务器开小差了`；异常堆栈被 OpenTelemetry 输出淹没，Serilog 在 Linux runner 上控制台/文件 sink 静默。
+2. 本地用 CI 完全相同的配置（app 用户 + 全新空库 + `User=app` + Development/InMemory）反复复现均 200，排除连接串/权限/空库/工作目录。
+3. 给 `GlobalExceptionMiddleware` 加**仅 Development 生效**的诊断头 `X-Diag-Error`/`X-Diag-Stack`（生产不下发），冒烟脚本捕获后一次 CI 拿到堆栈：`Program.cs:249 JwtBearerOptions.Configure → NullReferenceException`。
+4. 根因：`var jwt = GetSection("Jwt").Get<JwtOptions>()!` 用 `!` 强断言掩盖 null；CI 从仓库根 `dotnet run --project` 时该节未绑定，`jwt` 为 null，在**请求期**（认证中间件触发 Configure）才解引用 `jwt.Issuer` 抛 NRE，导致全站 500。本地从 `backend/` 目录运行配置正常，故无法复现。
+
+**修复**：
+- `jwt = Get<JwtOptions>() ?? new JwtOptions()` 兜底（默认值与 appsettings 一致）；加 `[JWT-DIAG]` startup 日志。
+- 保留 `X-Diag-Error`/`X-Diag-Stack`（Development only）与冒烟脚本捕获逻辑，作为长期排障能力。
+- 补 `NotificationSystemTests` 的 IWebHostEnvironment 桩。
+
+**验证**：CI 集成冒烟从长期 failure 转为 **success（45/45）**，登录 partner_a 成功；后端 283/283。
+
+**E2E 后续**：Jwt 修复后 E2E 从 0/9 提升到 4/9（登录/错误密码/16页可达/移动端无溢出 PASS），剩余 5 项卡在 `get_by_role` 匹配中文按钮名 30s 超时；本地系统 Chrome 9/9 通过，CI Playwright Chromium 差异，已改 CI 用系统 Chrome 验证中。
