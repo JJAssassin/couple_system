@@ -773,3 +773,20 @@ OTel 自动：http_server_request_duration_seconds_bucket{...http_route="api/aut
 **全量回归**：后端 **283/283**、前端 **312/312**（63 文件）、vue-tsc 0、lint 通过、vite build 成功。
 
 **上线**：`docker compose up -d --build --no-deps backend frontend` 重建镜像，前后端同步生效；`7182629.xyz` 验收通过。
+
+### 8.22 版本控制收口与仓库完整性修复（2026-12-10）
+
+**背景**：核实发现仓库存在两处实质性风险——① 多个会话累计的 2.0 成果（110 个已跟踪文件改动 + 231 个未跟踪新文件，共约 2 万行）一直未入库，本地一旦丢失不可恢复；② GitHub 默认分支 `main` 是仅含 `# couple_system` 一行标题的孤儿分支，与真实代码所在的 `master` 无共同祖先，访客访问仓库首页看到空项目。
+
+**处置**：
+1. **安全收口**：先 `git add -u` 提交 110 个已跟踪改动（不含未跟踪资产），再 `git add -A` 补齐 231 个新文件（49 个后端 .cs、79 个前端 .vue/.ts、审计/性能报告、E2E 脚本、5 张视觉截图）。`git add` 前完善 `.gitignore`，排除 `*.keystore`/`.android-keystore.env`/`*.p8`/`*.p12`/`*.err`/`.vitest-tmp*/`，暂存区核查确认签名材料与凭据零入库。
+2. **CI 补全**：提交 `ci.yml` 新增的 E2E 核心链路 job（Playwright chromium + RSA 临时私钥注入）与 `.cursorrules` 的 finesse 技能调用约定。
+3. **默认分支修复**：确认 main 的 README 仅一行、master 为完整 86 行文档且无信息丢失后，`git push --force origin master:main`，使 GitHub 默认分支显示完整项目。
+4. **Redis 加固入库**：ROADMAP 8.17 的 Redis 不可达快速降级实现与 4 项测试此前一直未提交，本次随收口正式入库。
+
+**验证**：
+- `git clone` 到本地临时目录验证：后端 206 个 .cs、前端 250 个 .vue/.ts，AppClock / RedisCacheService / NeumorphGlowButton / E2E 脚本等关键文件齐全。
+- master 与 main 远程指向同一 commit（`5e835c4`）。
+- 推送后 GitHub Actions 自动触发 CI + Android Build workflow。
+
+**结论**：仓库现已可独立 clone 构建，消除了多会话累积成果的丢失风险与默认分支空仓库的误导。公钥推送使用既有 SSH 凭据，签名私钥仍不入库。
