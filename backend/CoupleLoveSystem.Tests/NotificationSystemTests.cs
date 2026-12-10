@@ -458,7 +458,8 @@ public class NotificationSystemTests
     {
         var middleware = new CoupleLoveSystem.Api.Middlewares.GlobalExceptionMiddleware(
             _ => throw thrown,
-            NullLogger<CoupleLoveSystem.Api.Middlewares.GlobalExceptionMiddleware>.Instance);
+            NullLogger<CoupleLoveSystem.Api.Middlewares.GlobalExceptionMiddleware>.Instance,
+            new TestWebHostEnvironment());
 
         var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         ctx.Response.Body = new MemoryStream();
@@ -542,5 +543,18 @@ public class NotificationSystemTests
         public bool Enabled => false;
         public Task<DeliveryResult> SendAsync(NotificationPayload payload, CancellationToken ct = default)
             => Task.FromResult(new DeliveryResult(DeliveryStatus.Skipped, Name));
+    }
+
+    /// <summary>中间件诊断头需要 IWebHostEnvironment；测试用最小桩（Production 避免副作用）。</summary>
+    private sealed class TestWebHostEnvironment : Microsoft.AspNetCore.Hosting.IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Production";
+        public string ApplicationName { get; set; } = "Tests";
+        public string ContentRootPath { get; set; } = System.IO.Path.GetTempPath();
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; }
+            = new Microsoft.Extensions.FileProviders.NullFileProvider();
+        public string WebRootPath { get; set; } = System.IO.Path.GetTempPath();
+        public Microsoft.Extensions.FileProviders.IFileProvider WebRootFileProvider { get; set; }
+            = new Microsoft.Extensions.FileProviders.NullFileProvider();
     }
 }

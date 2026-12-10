@@ -223,7 +223,14 @@ if (builder.Environment.IsProduction())
 builder.Services.AddSingleton<JwtKeyResolver>();
 builder.Services.AddHttpContextAccessor(); // 供 AuthService 在签发令牌时写入媒体访问 Cookie（P2-4）
 
-var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()!;
+// CI/容器从仓库根目录 dotnet run --project 时，若 appsettings.json 未被加载（ContentRoot
+// 指向仓库根），Get<JwtOptions>() 会返回 null；此前用 `!` 强断言掩盖，导致 Configure
+// 闭包内在请求期抛 NullReferenceException（所有请求 500）。这里显式兜底默认值，
+// 保证 Issuer/Audience 与 JwtOptions 的默认值一致，不依赖配置文件读取时序。
+var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
+// 诊断：CI 曾因 Jwt 配置节未绑定导致 jwt=null，在请求期 JwtBearerOptions.Configure 抛 NRE（全站 500）。
+// 打 startup 日志明确来源配置的绑定结果，便于核对不同环境（本地/CI/容器）一致性。
+Console.WriteLine($"[JWT-DIAG] Issuer={jwt.Issuer} Audience={jwt.Audience} HasJwtSection={builder.Configuration.GetSection("Jwt").Exists()}");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
