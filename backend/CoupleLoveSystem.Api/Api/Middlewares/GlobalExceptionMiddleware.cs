@@ -1,4 +1,5 @@
 using CoupleLoveSystem.Core.Result;
+using Microsoft.AspNetCore.Hosting;
 using System.Text.Json;
 
 namespace CoupleLoveSystem.Api.Middlewares;
@@ -8,10 +9,12 @@ public class GlobalExceptionMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
+    private readonly IWebHostEnvironment _env;
 
-    public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
+    public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger,
+        IWebHostEnvironment env)
     {
-        _next = next; _logger = logger;
+        _next = next; _logger = logger; _env = env;
     }
 
     public async Task InvokeAsync(HttpContext ctx)
@@ -55,6 +58,16 @@ public class GlobalExceptionMiddleware
             var safeMessage = code == ErrorCode.ServerError
                 ? "服务器开小差了，请稍后再试"
                 : ex.Message;
+
+            // 开发环境诊断：CI runner 上 Serilog 控制台/文件 sink 偶发静默（异常不入日志），
+            // 导致 500 无法定位。开发环境把异常摘要放进响应头，供 CI 冒烟/本地排障读取；
+            // 生产环境绝不下发，杜绝内部细节泄露。
+            if (code == ErrorCode.ServerError && _env.IsDevelopment())
+            {
+                var diag = $"{ex.GetType().Name}: {ex.Message}";
+                if (diag.Length > 1000) diag = diag[..1000];
+                ctx.Response.Headers["X-Diag-Error"] = diag;
+            }
 
             try
             {

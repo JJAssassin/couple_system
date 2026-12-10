@@ -73,6 +73,10 @@ def call(method: str, path: str, token: str | None = None, body=None):
     except urllib.error.HTTPError as e:
         raw = e.read().decode("utf-8", "replace")
         status = e.code
+        # 开发环境下后端的诊断头（X-Diag-Error）：CI runner 日志静默时用它定位 500 根因
+        diag = e.headers.get("X-Diag-Error") if e.headers else None
+        if diag:
+            raw += f" [X-Diag-Error: {diag}]"
     except Exception as e:  # 网络层错误（连接拒绝等）
         raise
     parsed = None
@@ -94,9 +98,9 @@ def biz_ok(parsed) -> bool:
 
 
 def login(user: str, pwd: str):
-    status, parsed, _ = call("POST", "/auth/login", body={"userName": user, "password": pwd})
+    status, parsed, raw = call("POST", "/auth/login", body={"userName": user, "password": pwd})
     if status != 200 or not biz_ok(parsed):
-        raise RuntimeError(f"登录失败 user={user} status={status} resp={parsed}")
+        raise RuntimeError(f"登录失败 user={user} status={status} resp={parsed} raw={raw}")
     data = (parsed or {}).get("data") or {}
     token = data.get("accessToken") or data.get("token")
     if not token:
