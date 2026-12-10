@@ -37,7 +37,7 @@ async def test_login_success():
             assert_no_runtime_errors(errors, "登录")
             record("登录成功进入 home", True)
         except Exception as ex:
-            record("登录成功进入 home", False, str(ex)[:150])
+            record("登录成功进入 home", False, str(ex)[:3000])
 
 
 async def test_login_wrong_password():
@@ -52,7 +52,7 @@ async def test_login_wrong_password():
             assert "/login" in page.url, f"错误密码却跳到了 {page.url}"
             record("错误密码被拒绝", True)
         except Exception as ex:
-            record("错误密码被拒绝", False, str(ex)[:150])
+            record("错误密码被拒绝", False, str(ex)[:3000])
 
 
 async def test_all_pages_reachable():
@@ -74,7 +74,7 @@ async def test_all_pages_reachable():
             assert_no_runtime_errors(errors, "全页面")
             record(f"全 {len(PAGES)} 个页面可达且无运行时错误", True)
         except Exception as ex:
-            record("全页面可达", False, str(ex)[:200])
+            record("全页面可达", False, str(ex)[:3000])
 
 
 async def test_diary_create_and_visible():
@@ -109,7 +109,7 @@ async def test_diary_create_and_visible():
             assert_no_runtime_errors(errors, "写日记")
             record("写日记 → 落库 → 刷新后可见", True)
         except Exception as ex:
-            record("写日记 → 落库 → 刷新后可见", False, str(ex)[:180])
+            record("写日记 → 落库 → 刷新后可见", False, str(ex)[:3000])
 
 
 async def test_offline_diary_queue_replay():
@@ -156,7 +156,7 @@ async def test_offline_diary_queue_replay():
 
             record("离线写日记 → 自动重放 → 后端落库", True)
         except Exception as ex:
-            record("离线写日记 → 自动重放 → 后端落库", False, str(ex)[:200])
+            record("离线写日记 → 自动重放 → 后端落库", False, str(ex)[:3000])
 
 
 async def test_notification_settings_page():
@@ -180,7 +180,7 @@ async def test_notification_settings_page():
             assert_no_runtime_errors(errors, "通知设置")
             record("通知设置页可渲染且开关可操作", True)
         except Exception as ex:
-            record("通知设置页", False, str(ex)[:150])
+            record("通知设置页", False, str(ex)[:3000])
 
 
 async def test_place_visit_privacy_panel():
@@ -202,7 +202,7 @@ async def test_place_visit_privacy_panel():
             assert_no_runtime_errors(errors, "地点足迹")
             record("地点足迹隐私面板可渲染且打点表单可用", True)
         except Exception as ex:
-            record("地点足迹隐私面板", False, str(ex)[:150])
+            record("地点足迹隐私面板", False, str(ex)[:3000])
 
 
 async def test_mobile_core_path():
@@ -235,7 +235,7 @@ async def test_mobile_core_path():
             assert_no_runtime_errors(errors, "移动端核心路径")
             record("移动端核心路径：写日记落库 + 位置共享默认关闭", True)
         except Exception as ex:
-            record("移动端核心路径", False, str(ex)[:200])
+            record("移动端核心路径", False, str(ex)[:3000])
 
 
 async def test_mobile_no_overflow():
@@ -255,7 +255,7 @@ async def test_mobile_no_overflow():
             assert_no_runtime_errors(errors, "移动端")
             record(f"移动端 {len(MOBILE_PAGES)} 页无横向溢出", True)
         except Exception as ex:
-            record("移动端无溢出", False, str(ex)[:200])
+            record("移动端无溢出", False, str(ex)[:3000])
 
 
 async def main():

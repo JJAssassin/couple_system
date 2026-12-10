@@ -68,15 +68,24 @@ async def login(page, username=USER_A, password=PASSWORD):
     # 关闭节日彩蛋弹窗：CI 全新库的种子纪念日可能命中当天，彩蛋浮层会遮挡
     # 「写日记」等主操作按钮导致 click 超时。与引导标记同理，直接注入当天已读标记，
     # 模拟用户已关闭（生产用户行为不受影响，仅测试环境预设）。
+    # 注意：FestivalEgg.vue 的 dayKey 是 `${年}-${MM}${DD}`（月日连写，无中间连字符），
+    # 例如 2026-12-10 对应 cl_egg_2026-1210。此前多写了一个连字符导致预设无效、
+    # 彩蛋照常弹出，5 项 click 超时。此处必须与组件实现保持逐字符一致。
     await page.evaluate("""() => {
+      const pad = n => String(n).padStart(2, '0');
       const d = new Date();
-      const key = 'cl_egg_' + d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      const key = 'cl_egg_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + pad(d.getDate());
       localStorage.setItem(key, '1');
     }""")
     # SignalR 长连接会让 networkidle 偶发永远等不到；这里只等 DOM 就绪，
     # 再由显式延时保证 SPA 渲染完成，避免把「连接保活」误判成「页面没加载完」。
     await page.reload(wait_until="domcontentloaded")
     await page.wait_for_timeout(1200)
+    # 兜底：若彩蛋仍因时序/时区差异弹出，主动关闭，避免浮层遮挡后续主操作。
+    # 这是测试环境防御，不改变产品行为。
+    egg_btn = page.locator(".egg-btn")
+    if await egg_btn.count():
+        await egg_btn.first.click()
 
 
 async def assert_no_horizontal_overflow(page, label=""):
