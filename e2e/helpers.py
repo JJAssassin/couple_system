@@ -88,6 +88,28 @@ async def login(page, username=USER_A, password=PASSWORD):
         await egg_btn.first.click()
 
 
+async def click_switch_button(page, text, label):
+    """点击 `.view-switch` 中的指定按钮。
+
+    比 `get_by_role` 稳定：切换按钮是页面内的纯文本 button，role 定位在
+    CI Playwright Chromium + 移动端视口下曾出现 30s 找不到（桌面端同款定位 PASS），
+    大概率是 loading 骨架屏/渲染时序差异。这里用 CSS 锚定 + 显式等待，
+    并在超时时输出 DOM 快照，避免再次只能靠猜。
+    """
+    loc = page.locator(".view-switch button", has_text=text)
+    try:
+        await loc.wait_for(state="visible", timeout=15000)
+    except Exception:
+        diag = await page.evaluate("""() => ({
+          url: location.href,
+          buttons: Array.from(document.querySelectorAll('button'))
+            .map(b => (b.textContent || '').trim()).filter(Boolean),
+          text: (document.body.innerText || '').slice(0, 600)
+        })""")
+        raise E2EError(f"{label} 未渲染，DOM 诊断: {diag}")
+    await loc.first.click()
+
+
 async def assert_no_horizontal_overflow(page, label=""):
     """移动端最容易出现横向溢出 —— 逐页检查。"""
     overflow = await page.evaluate(

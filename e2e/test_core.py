@@ -19,6 +19,7 @@ from config import BASE_URL, PAGES, MOBILE_PAGES, USER_A, USER_B, PASSWORD
 from helpers import (
     browser_session, login, assert_no_horizontal_overflow,
     assert_no_runtime_errors, cleanup_e2e_diaries, E2EError,
+    click_switch_button,
 )
 
 results = []
@@ -189,7 +190,7 @@ async def test_place_visit_privacy_panel():
         try:
             await login(page)
             await page.goto(f"{BASE_URL}/footprint", wait_until="networkidle")
-            await page.get_by_role("button", name="地点足迹").click()
+            await click_switch_button(page, "地点足迹", "地点足迹切换按钮")
             await page.wait_for_timeout(700)
 
             assert await page.get_by_text("地点足迹 · 隐私优先").count() > 0, "缺少隐私说明条"
@@ -226,7 +227,7 @@ async def test_mobile_core_path():
 
             # 阶段二 3.3：位置共享面板在移动端可见且默认关闭
             await page.goto(f"{BASE_URL}/footprint", wait_until="networkidle")
-            await page.get_by_role("button", name="地点足迹").click()
+            await click_switch_button(page, "地点足迹", "地点足迹切换按钮")
             await page.wait_for_timeout(400)
             assert await page.get_by_text("一起回家 · 会话级位置共享").count() > 0
             assert await page.get_by_text("未开启").count() > 0
