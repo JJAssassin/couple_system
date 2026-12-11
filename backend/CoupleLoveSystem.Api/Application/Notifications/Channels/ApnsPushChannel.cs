@@ -211,18 +211,31 @@ public class ApnsPushChannel : INotificationChannel
                 ["alg"] = "ES256",
                 ["kid"] = apns.KeyId!
             }));
-            var claims = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, long>
+            // APNs 规范：iss 是 Team ID「字符串」（多为字母数字混合，如 9L5Q4H7ABC），
+            // 绝不可按 long 解析——纯字母 Team ID 会抛 FormatException 被吞成静默跳过，
+            // 纯数字 Team ID 虽能解析却会序列化成数字，同样不符合 APNs 的 iss 类型要求。
+            // 因此用 object 字典混合承载：iss=string，iat=number。
+            var claims = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
             {
-                ["iss"] = long.Parse(apns.TeamId!),
+                ["iss"] = apns.TeamId!,
                 ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             }));
 
             var signingInput = $"{header}.{claims}";
             using var ecdsa = ECDsa.Create();
-            ecdsa.ImportFromPem(apns.P8PrivateKey!);
+            // 环境变量 / .env 注入 PEM 时通常把换行写成字面 "\n"（单行存储），
+            // ImportFromPem 只认真实换行，故先归一化；真实换行场景不受影响。
+            var p8 = NormalizePem(apns.P8PrivateKey!);
+            ecdsa.ImportFromPem(p8);
 
-            // ES256 签名输出必须是 r||s 拼接的 64 字节裸格式，而 ECDsa 默认给 DER —— 需转换
-            var der = ecdsa.SignData(Encoding.UTF8.GetBytes(signingInput), HashAlgorithmName.SHA256);
+            // ES256 签名输出必须是 r||s 拼接的 64 字节裸格式（JWS 要求），而 DER 需转换。
+            // 关键：必须显式指定 Rfc3279DerSequence —— .NET 8 上 ECDsa.SignData 默认返回
+            // 的已是 P1363 raw（64 字节），再喂给 ConvertDerToRaw 会因缺 0x30 头而返回 null，
+            // 导致 JWT 静默签发失败（APNs 推送永远跳过）。显式 DER 保证跨平台行为一致。
+            var der = ecdsa.SignData(
+                Encoding.UTF8.GetBytes(signingInput),
+                HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence);
             var raw = ConvertDerToRaw(der);
             if (raw is null) return null;
 
@@ -288,6 +301,13 @@ public class ApnsPushChannel : INotificationChannel
         }
         Buffer.BlockCopy(v, 0, dst, dstOffset + (32 - v.Length), v.Length);
     }
+
+    /// <summary>
+    /// 把字面转义的换行（\n / \r\n）还原为真实换行，兼容 .env 单行注入 PEM 的场景。
+    /// 已是真实换行的 PEM 不受影响。
+    /// </summary>
+    private static string NormalizePem(string pem)
+        => pem.Replace("\\r\\n", "\r\n").Replace("\\n", "\n");
 
     private static string Base64UrlEncode(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

@@ -137,7 +137,44 @@ curl -I https://你的域名/_TMapService/checkKey   # 不应返回 503
 - 自申请 Key：仅设置 `VITE_TMAP_KEY`，前端 URL 带 key，适合本地/内部验证，公网商用请改回代理；
 - `security-headers.conf` 已把 `geolocation` 改为 `(self)`，否则足迹打点会被浏览器 Permissions-Policy 拦截。
 
-## 9. 告警规则（阶段一 2.6 · 6.5）
+## 9. 移动推送配置（APNs / FCM）
+
+推送默认关闭。配齐凭据并显式开启后才生效——无凭据时渠道不注册，业务不受影响。
+
+### 9.1 获取凭据
+- **APNs（iOS）**：Apple Developer → Certificates, Identifiers & Profiles → Keys → 新建并勾选 *Apple Push Notifications service*，下载 `.p8`；Team ID 在 Membership 页（10 位，多为字母数字混合），Key ID 在 Keys 列表（10 位）。Bundle ID 默认 `com.couple.world`，须与 App 签名一致。
+- **FCM（Android）**：Firebase 控制台 → 项目设置 → 服务账号 → 生成新私钥，下载 JSON 全文（后端实际读取 `client_email` / `private_key` / `token_uri`）。
+
+### 9.2 填入 .env
+编辑 `D:\Docker\couple-love-system\.env`：
+```dotenv
+Push__Enabled=true
+Push__SiteBaseUrl=https://7182629.xyz
+# iOS
+Push__Apns__Enabled=true
+Push__Apns__UseSandbox=false          # 生产必须 false；TestFlight/开发填 true
+Push__Apns__BundleId=com.couple.world
+Push__Apns__TeamId=9L5Q4H7ABC
+Push__Apns__KeyId=ABC123DEFG
+Push__Apns__P8PrivateKey=-----BEGIN PRIVATE KEY-----\nMI....\n-----END PRIVATE KEY-----   # 单行，换行写成字面 \n
+# Android
+Push__Fcm__Enabled=true
+Push__Fcm__ProjectId=my-project-id
+Push__Fcm__ServiceAccountJson={"type":"service_account","project_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n","client_email":"...","token_uri":"https://oauth2.googleapis.com/token",...}   # 单行 JSON，内部换行本就是 \n
+```
+- APNs 的 `P8PrivateKey` 必须**单行存储**，换行写成字面 `\n`；后端会归一化为真实换行后导入（直接粘贴真实多行会破坏 `.env` 解析）。
+- FCM 的 `ServiceAccountJson` 保持单行 JSON（私有密钥字段里的 `\n` 是合法 JSON 转义，解析时自动还原）。
+- `UseSandbox` 配错（生产用沙箱或反之）会导致全部静默失败，务必核对。
+
+### 9.3 生效与验证
+```bash
+cd D:\Docker\couple-love-system
+docker compose up -d --build backend
+docker compose logs -f backend | grep -iE "apns|fcm|push"
+```
+在未配有对应平台设备令牌时渠道返回 `Skipped`（无有效设备）属正常；配置错误会在日志中以 `APNs 推送异常` / `获取 FCM Access Token 失败` 暴露。站内消息不受推送配置影响。
+
+## 10. 告警规则（阶段一 2.6 · 6.5）
 
 `deploy/prometheus/alerts.yml` 提供 5 条开箱即用规则：
 
